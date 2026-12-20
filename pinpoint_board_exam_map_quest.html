@@ -1,0 +1,3791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinpoint Board Exam Map Quest — Class 10 SST</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom visual polish & animations for map pins, pulses, and canvas responsiveness */
+    body {
+      background-color: #0b1120;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .map-stage {
+      background: radial-gradient(circle at 50% 42%, #132238 0%, #0b1322 72%, #070c16 100%);
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    .target-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.4) translateY(-6px); opacity: 0; }
+      75% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .pin-pop {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: popIn 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes bullseyeBurst {
+      0% { transform: scale(0.5); opacity: 0; }
+      45% { transform: scale(1.12); opacity: 1; }
+      75% { transform: scale(0.97); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .popup-burst {
+      animation: bullseyeBurst 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes shockwaveExpand {
+      0% { transform: scale(0.4); opacity: 0.95; stroke-width: 5px; }
+      100% { transform: scale(4.2); opacity: 0; stroke-width: 1px; }
+    }
+
+    .bullseye-shockwave {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: shockwaveExpand 0.85s ease-out forwards;
+    }
+
+    @keyframes cardSlideIn {
+      0% { transform: translateX(18px) scale(0.98); opacity: 0; }
+      100% { transform: translateX(0) scale(1); opacity: 1; }
+    }
+
+    .question-slide {
+      animation: cardSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes rushBarShrink {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+
+    .rush-countdown-bar {
+      animation: rushBarShrink 1.65s linear forwards;
+    }
+
+    /* Subtle scrollbar for drawers/lists */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-400 selection:text-slate-950">
+
+  <!-- Top Navigation & HUD -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-6.35-7-12a7 7 0 1114 0c0 5.65-7 12-7 12z" />
+            <circle cx="12" cy="9" r="2.5" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Pinpoint Map Quest</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+              CBSE Class 10 SST
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 hidden md:block">Precision Pin-Drop Geography & History Arena</p>
+        </div>
+      </div>
+
+      <!-- Live Telemetry Stats -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Score -->
+        <div class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-2">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Score</span>
+          <span id="hud-score" class="font-mono text-sm sm:text-base font-bold text-emerald-400">0</span>
+        </div>
+
+        <!-- Streak -->
+        <div id="streak-pill" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-1.5 transition-all">
+          <span class="text-sm" aria-hidden="true">🔥</span>
+          <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold hidden sm:inline">Streak</span>
+          <span id="hud-streak" class="font-mono text-sm sm:text-base font-bold text-amber-400">0</span>
+          <span id="hud-multiplier" class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">1.0x</span>
+        </div>
+
+        <!-- Best Streak -->
+        <div class="hidden lg:flex px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 items-center gap-2">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Best</span>
+          <span id="hud-best" class="font-mono text-sm font-bold text-sky-400">0</span>
+        </div>
+
+        <!-- Timer (Shown in Sprint Mode) -->
+        <div id="timer-pill" class="hidden px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-500/40 items-center gap-1.5">
+          <span class="text-[11px] uppercase tracking-wider text-rose-300 font-semibold">Time</span>
+          <span id="hud-timer" class="font-mono text-sm sm:text-base font-bold text-rose-400">90s</span>
+        </div>
+
+        <!-- Syllabus Drawer Button -->
+        <button id="open-syllabus-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-slate-100 border border-slate-700 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          <span>Syllabus</span>
+          <span id="mastery-badge" class="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-950 text-amber-300">0/56</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Filter & Mode Bar -->
+  <section class="border-b border-slate-800/70 bg-slate-900/50">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+      <!-- Chapter Pills -->
+      <div id="chapter-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 no-scrollbar">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Game Modes & Map Helpers -->
+      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+        <!-- Precision vs Sprint Toggle -->
+        <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+          <button id="mode-precision-btn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold bg-amber-400 text-slate-950 transition">
+            Exam Precision
+          </button>
+          <button id="mode-sprint-btn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">
+            90s Sprint
+          </button>
+        </div>
+
+        <!-- Repair Puzzle Queue Button -->
+        <button id="repair-mode-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-400/30 transition flex items-center gap-1.5">
+          <span>🧩 Repair Puzzle</span>
+          <span id="repair-count-badge" class="font-mono px-1.5 py-0.2 rounded-full bg-indigo-500 text-white text-[11px]">0</span>
+        </button>
+
+        <!-- Lat/Long Reference Grid Toggle -->
+        <button id="toggle-grid-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          # Grid: Off
+        </button>
+
+        <!-- Quizly Auto-Rush Toggle -->
+        <button id="toggle-rush-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 hover:bg-emerald-500/30 transition flex items-center gap-1.5">
+          <span>⚡ Auto-Rush: On</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace: Question & Feedback Left, Interactive Map Right -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- Left Column: Board Exam Prompt, Accuracy Readout & Controls -->
+    <div class="lg:col-span-5 flex flex-col gap-3.5">
+
+      <!-- Question Card -->
+      <div id="question-card" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span id="q-chapter-tag" class="px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              History • Ch-2
+            </span>
+            <span id="q-type-tag" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300">
+              Board Clue
+            </span>
+          </div>
+          <span id="q-counter" class="font-mono text-xs text-slate-400">Q #1</span>
+        </div>
+
+        <h2 id="q-prompt" class="text-base sm:text-lg font-bold text-white leading-snug mb-3">
+          Loading board exam question...
+        </h2>
+
+        <!-- Progressive Hint Bar -->
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+          <button id="hint-btn" type="button" class="text-xs font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1.5 py-1">
+            <span>💡 Need a Geographic Hint? (-35 pts)</span>
+          </button>
+          <span class="text-[11px] text-slate-400">Click or tap map to drop pin</span>
+        </div>
+
+        <div id="hint-box" class="hidden mt-2.5 p-3 rounded-xl bg-amber-400/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed"></div>
+      </div>
+
+      <!-- Result / Pinpoint Accuracy Card -->
+      <div id="result-card" class="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 sm:p-5 transition-all">
+        <!-- Idle State -->
+        <div id="result-idle" class="text-center py-4">
+          <div class="w-11 h-11 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center mx-auto mb-2.5 text-xl">
+            🎯
+          </div>
+          <p class="text-sm font-semibold text-slate-200">Drop a pinpoint marker on India's map</p>
+          <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+            Right state: ≤ 45 km = <span class="text-emerald-400 font-semibold">Bullseye</span> • ≤ 120 km = <span class="text-sky-400 font-semibold">Close Call</span> • &gt; 120 km = <span class="text-amber-300 font-semibold">Nearby</span> • Wrong state = <span class="text-rose-400 font-semibold">Miss</span>
+          </p>
+        </div>
+
+        <!-- Revealed State -->
+        <div id="result-revealed" class="hidden space-y-3.5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div id="verdict-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wide">
+                BULLSEYE!
+              </div>
+              <h3 id="target-place-name" class="text-lg font-extrabold text-white mt-1.5"></h3>
+              <p id="target-region-label" class="text-xs text-slate-400"></p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Distance Error</div>
+              <div id="distance-readout" class="font-mono text-xl font-extrabold text-white">0 km</div>
+              <div id="points-earned" class="font-mono text-xs font-bold text-emerald-400">+100 pts</div>
+            </div>
+          </div>
+
+          <!-- Accuracy Bar -->
+          <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="accuracy-bar" class="h-full rounded-full transition-all duration-500 w-0"></div>
+          </div>
+
+          <!-- Exam Explanation -->
+          <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <span class="font-bold text-amber-300">Exam Note: </span>
+            <span id="explanation-text"></span>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex items-center gap-2.5 pt-1">
+            <button id="next-q-btn" type="button" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm shadow-lg shadow-orange-500/20 transition">
+              Next Exam Question →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Precision Tier Legend & Quick Tips -->
+      <div class="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-3.5 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Your Pin</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Exact Spot</span>
+        </div>
+        <span id="mode-status-text" class="text-slate-300 font-medium">Exam Precision Mode</span>
+      </div>
+    </div>
+
+    <!-- Right Column: Interactive Pinpoint SVG Map of India -->
+    <div class="lg:col-span-7">
+      <div class="map-stage relative rounded-2xl border border-slate-800 shadow-2xl overflow-hidden">
+        <!-- Top Overlay Bar inside Map -->
+        <div class="absolute top-3 left-3 right-3 z-10 flex items-center justify-between pointer-events-none gap-2">
+          <div class="pointer-events-auto px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur border border-slate-700/80 text-xs text-slate-200 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="map-instruction">Click anywhere on India to drop your pin</span>
+          </div>
+          <div id="coord-readout" class="hidden sm:flex px-2.5 py-1.5 rounded-xl bg-slate-950/75 border border-slate-800 font-mono text-[11px] text-slate-400">
+            --.-°N, --.-°E
+          </div>
+        </div>
+
+        <!-- Quizly / Puzzle Rush Celebration Pop-Up Overlay -->
+        <div id="verdict-popup" class="hidden absolute inset-0 z-20 pointer-events-none flex items-center justify-center p-4">
+          <div id="verdict-popup-card" class="popup-burst max-w-xs w-full rounded-2xl bg-slate-950/92 backdrop-blur-md border-2 border-emerald-400/70 p-5 text-center shadow-2xl">
+            <div id="popup-emoji" class="text-4xl mb-1.5">🎯</div>
+            <div id="popup-title" class="text-2xl font-black tracking-tight text-emerald-400">BULLSEYE!</div>
+            <div id="popup-subtitle" class="text-xs font-semibold text-slate-300 mt-1">0 km away • +100 pts</div>
+            <div id="popup-place" class="text-sm font-bold text-white mt-2"></div>
+            <div id="popup-rush-wrap" class="mt-3.5 w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="popup-rush-bar" class="h-full bg-emerald-400"></div>
+            </div>
+            <div id="popup-rush-label" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mt-1">
+              Next puzzle loading...
+            </div>
+          </div>
+        </div>
+
+        <!-- Sprint Summary Overlay (When 90s timer finishes) -->
+        <div id="sprint-end-overlay" class="hidden absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div class="max-w-sm w-full rounded-2xl bg-slate-900 border border-slate-700 p-6 text-center space-y-4 shadow-2xl">
+            <div class="text-3xl">⏱️</div>
+            <h3 class="text-xl font-extrabold text-white">90-Second Sprint Complete!</h3>
+            <p class="text-xs text-slate-400">Here is your speed-pinpoint performance:</p>
+            <div class="grid grid-cols-3 gap-2 py-2">
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <div class="text-[10px] uppercase text-slate-400">Score</div>
+                <div id="sprint-final-score" class="font-mono text-base font-bold text-emerald-400">0</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <div class="text-[10px] uppercase text-slate-400">Answered</div>
+                <div id="sprint-final-count" class="font-mono text-base font-bold text-white">0</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                <div class="text-[10px] uppercase text-slate-400">Best Streak</div>
+                <div id="sprint-final-streak" class="font-mono text-base font-bold text-amber-400">0</div>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button id="restart-sprint-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition">
+                Play Again
+              </button>
+              <button id="exit-sprint-btn" type="button" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition">
+                Precision
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG Map Container (Aspect ratio preserved & responsive) -->
+        <div class="w-full aspect-[4/4.3] sm:aspect-[4/3.9] lg:aspect-[10/9.2] flex items-center justify-center p-1 sm:p-2">
+          <svg id="india-map" viewBox="0 0 800 860" class="w-full h-full max-h-[760px] cursor-crosshair select-none" role="img" aria-label="Interactive Map of India">
+            <defs>
+              <filter id="glow-emerald" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="4" result="coloredBlur" />
+                <feMerge>
+                  <feMergeNode in="coloredBlur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="glow-rose" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="3.5" result="coloredBlur" />
+                <feMerge>
+                  <feMergeNode in="coloredBlur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Water / Ocean Labels -->
+            <text x="115" y="620" fill="#38bdf8" fill-opacity="0.22" font-size="18" font-weight="800" letter-spacing="5">ARABIAN SEA</text>
+            <text x="545" y="630" fill="#38bdf8" fill-opacity="0.22" font-size="18" font-weight="800" letter-spacing="4">BAY OF BENGAL</text>
+            <text x="340" y="828" fill="#38bdf8" fill-opacity="0.18" font-size="15" font-weight="700" letter-spacing="6">INDIAN OCEAN</text>
+
+            <!-- Optional Lat / Long Reference Grid (Rendered dynamically via D3 geoGraticule) -->
+            <g id="lat-long-grid" class="hidden" pointer-events="none"></g>
+
+            <!-- High-Accuracy D3 GeoJSON State & Official-Style Coastline Layer -->
+            <g id="india-landmass"></g>
+
+            <!-- Major Rivers Reference Lines (Projected via D3 from real lat/lon) -->
+            <g id="rivers-layer" fill="none" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"></g>
+
+            <!-- Dynamic Distance Connector Line & Pins -->
+            <g id="map-markers"></g>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Syllabus & Mastery Drawer Modal -->
+  <div id="syllabus-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="max-w-3xl w-full max-h-[85vh] rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold text-white">Class 10 SST Mapwork Syllabus Mastery</h3>
+          <p class="text-xs text-slate-400">Every item from your Class 10 Mapwork PDF — click any item to practice it directly!</p>
+        </div>
+        <button id="close-syllabus-btn" type="button" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold">
+          ✕
+        </button>
+      </div>
+      <div id="syllabus-list" class="p-4 sm:p-5 overflow-y-auto space-y-5">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast / Status Banner (replaces alert()) -->
+  <div id="toast-banner" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl">
+  </div>
+
+  <script>
+    /**
+     * PINPOINT BOARD EXAM MAP QUEST — CORE ENGINE (D3 GeoJSON / Official-Style Map)
+     * Loads accurate India GeoJSON/TopoJSON vector boundaries rendered with D3.js geoMercator projection.
+     * Supports exact lat/lon pinpointing, Haversine distance scoring, streaks, Repair Puzzle queue, and 90s Sprint.
+     */
+
+    const BOUNDS = {
+      svgWidth: 800,
+      svgHeight: 860,
+    };
+
+    // D3 Projection & Path Generator (initialized when GeoJSON loads)
+    let projection = d3
+      .geoMercator()
+      .center([82.5, 22.8])
+      .scale(1320)
+      .translate([BOUNDS.svgWidth / 2, BOUNDS.svgHeight / 2]);
+    let geoPath = d3.geoPath().projection(projection);
+    let mapLoaded = false;
+    let indiaGeoFeatures = [];
+    /**
+     * Converts (lat, lon) into SVG (x, y) coordinates using the active D3 Mercator projection.
+     */
+    function geoToSvg(lat, lon) {
+      const projected = projection([lon, lat]);
+      return projected ? { x: projected[0], y: projected[1] } : { x: 0, y: 0 };
+    }
+
+    /**
+     * Converts SVG (x, y) back into exact geographic (lat, lon) using D3 projection.invert.
+     */
+    function svgToGeo(x, y) {
+      const inverted = projection.invert([x, y]);
+      return inverted ? { lon: inverted[0], lat: inverted[1] } : { lat: 22.5, lon: 80.0 };
+    }
+
+    /**
+     * Renders the toggleable lat/lon graticule grid and Tropic of Cancer via D3.
+     */
+    function renderGraticule() {
+      const gridGroup = d3.select('#lat-long-grid');
+      gridGroup.selectAll('*').remove();
+
+      const graticule = d3
+        .geoGraticule()
+        .extent([[66, 4], [99, 39]])
+        .step([4, 4]);
+
+      gridGroup
+        .append('path')
+        .datum(graticule())
+        .attr('d', geoPath)
+        .attr('fill', 'none')
+        .attr('stroke', '#94a3b8')
+        .attr('stroke-opacity', 0.2)
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '4 4');
+
+      // Highlight Tropic of Cancer (23.5°N)
+      const tropicOfCancer = {
+        type: 'LineString',
+        coordinates: [
+          [66, 23.5],
+          [99, 23.5],
+        ],
+      };
+      gridGroup
+        .append('path')
+        .datum(tropicOfCancer)
+        .attr('d', geoPath)
+        .attr('fill', 'none')
+        .attr('stroke', '#f59e0b')
+        .attr('stroke-opacity', 0.45)
+        .attr('stroke-width', 1.4)
+        .attr('stroke-dasharray', '6 4');
+    }
+
+    /**
+     * Renders major reference rivers (Ganga, Yamuna, Narmada, Tapi, Mahanadi, Godavari, Krishna) using real coordinates.
+     */
+    function renderRivers() {
+      const rivers = [
+        // Ganga
+        [[78.9, 30.9], [78.1, 29.9], [80.3, 26.4], [83.0, 25.3], [85.1, 25.6], [87.8, 25.2], [88.3, 22.5]],
+        // Yamuna
+        [[78.4, 31.0], [77.2, 28.6], [78.0, 27.1], [80.3, 25.9], [81.8, 25.4]],
+        // Narmada
+        [[81.7, 22.6], [79.9, 23.1], [77.5, 22.7], [75.8, 22.1], [73.7, 21.8], [72.6, 21.7]],
+        // Tapi
+        [[78.2, 21.8], [76.2, 21.2], [74.2, 21.4], [72.7, 21.1]],
+        // Mahanadi
+        [[81.9, 20.4], [82.6, 21.7], [83.9, 21.5], [85.8, 20.5], [86.6, 20.3]],
+        // Godavari
+        [[73.5, 19.9], [75.3, 19.3], [77.3, 19.1], [79.5, 18.7], [81.7, 16.9], [82.3, 16.6]],
+        // Krishna
+        [[73.7, 17.9], [75.6, 16.8], [77.3, 16.3], [79.3, 16.5], [80.8, 16.1]],
+      ];
+
+      const riverGroup = d3.select('#rivers-layer');
+      riverGroup.selectAll('*').remove();
+
+      rivers.forEach((coords) => {
+        riverGroup
+          .append('path')
+          .datum({ type: 'LineString', coordinates: coords })
+          .attr('d', geoPath);
+      });
+    }
+
+    /**
+     * Loads accurate India GeoJSON / TopoJSON vector geometry with multiple reliable CDN fallbacks.
+     */
+    async function loadIndiaMap() {
+      const instruction = document.getElementById('map-instruction');
+      instruction.textContent = 'Loading official-style India vector map...';
+
+      const sources = [
+        'https://cdn.jsdelivr.net/gh/udit-001/india-maps-data@main/geojson/india.geojson',
+        'https://raw.githubusercontent.com/geohacker/india/master/state/india_telengana.geojson',
+        'https://cdn.jsdelivr.net/gh/Subhash9325/GeoJson-Data-of-Indian-States@master/Indian_States',
+      ];
+
+      let geojsonData = null;
+
+      for (const url of sources) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (json && json.type === 'FeatureCollection' && Array.isArray(json.features)) {
+            geojsonData = json;
+            break;
+          } else if (json && json.type === 'Topology' && json.objects) {
+            const firstKey = Object.keys(json.objects)[0];
+            geojsonData = topojson.feature(json, json.objects[firstKey]);
+            break;
+          }
+        } catch (err) {
+          console.warn('Map source failed, trying next:', url, err);
+        }
+      }
+
+      if (!geojsonData) {
+        instruction.textContent = 'Could not load vector map. Please check your internet connection and reload.';
+        return;
+      }
+
+      // Fit D3 Mercator projection cleanly to the loaded GeoJSON inside the SVG viewport
+      projection = d3.geoMercator().fitExtent(
+        [
+          [32, 36],
+          [BOUNDS.svgWidth - 32, BOUNDS.svgHeight - 30],
+        ],
+        geojsonData
+      );
+      geoPath = d3.geoPath().projection(projection);
+
+      // Render states with realistic curved borders and subtle alternating elevation tones
+      const palette = ['#1b283d', '#203048', '#1e2c42', '#23334d', '#1c293f'];
+      const landmass = d3.select('#india-landmass');
+      landmass.selectAll('*').remove();
+      indiaGeoFeatures = geojsonData.features;
+
+      landmass
+        .selectAll('path')
+        .data(geojsonData.features)
+        .enter()
+        .append('path')
+        .attr('d', geoPath)
+        .attr('fill', (d, i) => palette[i % palette.length])
+        .attr('stroke', '#64748b')
+        .attr('stroke-opacity', 0.65)
+        .attr('stroke-width', 0.9)
+        .attr('stroke-linejoin', 'round')
+        .attr('class', 'transition-colors duration-150 hover:fill-[#293d5c]');
+
+      renderGraticule();
+      renderRivers();
+
+      mapLoaded = true;
+      instruction.textContent = 'Click anywhere on India to drop your pin';
+    }
+
+    /**
+     * Haversine formula to calculate pinpoint distance in kilometers between two (lat, lon) points.
+     */
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c);
+    }
+
+    // Complete Class 10 Mapwork Dataset strictly aligned with the PDF syllabus
+    const MAP_ITEMS = [
+      // ================= HISTORY: CH-2 NATIONALISM IN INDIA =================
+      {
+        id: 'hist-calcutta-1920',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Congress Sessions',
+        name: 'Calcutta (Kolkata) — Sep 1920 Session',
+        region: 'West Bengal',
+        lat: 22.5726,
+        lon: 88.3639,
+        type: 'Congress Session',
+        prompt: 'Identify the city where the Congress session of September 1920 was held, convincing other leaders of the need to start a non-cooperation movement in support of Khilafat as well as for swaraj.',
+        questions: [
+          {
+            style: 'PYQ • Sep 1920 Session',
+            prompt: 'The place where the Indian National Congress session was held in September 1920 to convince other leaders of launching a Non-Cooperation movement for Khilafat and Swaraj.',
+          },
+          {
+            style: 'PYQ • Historical Clue',
+            prompt: 'Locate the historic eastern port city that hosted the special Congress session in September 1920 prior to the regular annual session later that year.',
+          },
+          {
+            style: 'PYQ • National Movement',
+            prompt: 'Pinpoint the venue where Mahatma Gandhi proposed the Non-Cooperation resolution in September 1920 in support of Khilafat and Swaraj.',
+          },
+        ],
+        hint: 'Located near the Hooghly River delta in eastern India; served as British India’s former capital.',
+        explanation: 'Answer: Calcutta (Kolkata). At the special September 1920 Calcutta session, Mahatma Gandhi convinced leaders to launch Non-Cooperation for Khilafat and Swaraj.',
+      },
+      {
+        id: 'hist-nagpur-1920',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Congress Sessions',
+        name: 'Nagpur — Dec 1920 Session',
+        region: 'Maharashtra',
+        lat: 21.1458,
+        lon: 79.0882,
+        type: 'Congress Session',
+        prompt: 'Pinpoint the venue of the December 1920 Indian National Congress session where a compromise was worked out and the Non-Cooperation programme was formally adopted.',
+        questions: [
+          {
+            style: 'PYQ • Dec 1920 Session',
+            prompt: 'The place where the Indian National Congress session was held in December 1920 and the Non-Cooperation programme was adopted.',
+          },
+          {
+            style: 'PYQ • Central India Clue',
+            prompt: 'Locate the central Indian city that hosted the December 1920 Congress session where a compromise was worked out between opposing groups.',
+          },
+          {
+            style: 'PYQ • Movement Adoption',
+            prompt: 'Pinpoint the venue of the December 1920 session where Congress formally adopted the Non-Cooperation programme.',
+          },
+        ],
+        hint: 'Situated in central India (Vidarbha region), close to the geographic centre of the country.',
+        explanation: 'Answer: Nagpur. After intense debate between supporters and opponents of council boycotts, the Non-Cooperation programme was adopted at the Nagpur session in December 1920.',
+      },
+      {
+        id: 'hist-madras-1927',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Congress Sessions',
+        name: 'Madras (Chennai) — 1927 Session',
+        region: 'Tamil Nadu',
+        lat: 13.0827,
+        lon: 80.2707,
+        type: 'Congress Session',
+        prompt: 'Locate the major Coromandel coastal city that hosted the 1927 Indian National Congress session.',
+        questions: [
+          {
+            style: 'PYQ • 1927 Session',
+            prompt: 'Identify the place where the Indian National Congress session was held in 1927.',
+          },
+          {
+            style: 'PYQ • East Coast Clue',
+            prompt: 'Pinpoint the major Bay of Bengal coastal city that served as the venue for the 1927 Congress session.',
+          },
+          {
+            style: 'PYQ • Archival Prompt',
+            prompt: 'Drop a pin on the southeastern coastal city associated with the 1927 session of the Indian National Congress.',
+          },
+        ],
+        hint: 'On the southeastern coast of India, also home to one of India’s oldest artificial seaports.',
+        explanation: 'Answer: Madras (Chennai). The 1927 Congress session was held in Madras (present-day Chennai).',
+      },
+      {
+        id: 'hist-champaran-1917',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Satyagraha Movements',
+        name: 'Champaran — Indigo Satyagraha (1917)',
+        region: 'Bihar',
+        lat: 26.5833,
+        lon: 84.9167,
+        type: 'Satyagraha',
+        prompt: 'Drop a pin where Mahatma Gandhi travelled in 1917 to inspire peasants to struggle against the oppressive indigo plantation system.',
+        questions: [
+          {
+            style: 'PYQ • Indigo Satyagraha',
+            prompt: 'The place where Gandhiji organised a satyagraha in 1917 to support peasants against the oppressive indigo plantation system.',
+          },
+          {
+            style: 'PYQ • Early Satyagraha',
+            prompt: 'Identify the location where Mahatma Gandhi led his 1917 peasant movement against forced indigo cultivation.',
+          },
+          {
+            style: 'PYQ • Ganga Plain Clue',
+            prompt: 'Pinpoint the district in the middle Ganga plains where indigo cultivators struggled against plantation oppression in 1917.',
+          },
+        ],
+        hint: 'Located in the middle Ganga plains near the Nepal border.',
+        explanation: 'Answer: Champaran. In 1917, Gandhiji went to Champaran to organize satyagraha for indigo cultivators forced to grow indigo.',
+      },
+      {
+        id: 'hist-kheda-1917',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Satyagraha Movements',
+        name: 'Kheda — Peasant Satyagraha (1917)',
+        region: 'Gujarat',
+        lat: 22.7507,
+        lon: 72.6852,
+        type: 'Satyagraha',
+        prompt: 'Pinpoint the district where a 1917 satyagraha supported peasants hit by crop failure and a plague epidemic who demanded revenue relaxation.',
+        questions: [
+          {
+            style: 'PYQ • Peasant Satyagraha',
+            prompt: 'The place where Mahatma Gandhi led a satyagraha in 1917 supporting peasants affected by crop failure and plague epidemic who could not pay revenue.',
+          },
+          {
+            style: 'PYQ • Revenue Demand',
+            prompt: 'Identify the location of the 1917 peasant satyagraha demanding relaxation of land revenue after crop failure and plague.',
+          },
+          {
+            style: 'PYQ • Western India Clue',
+            prompt: 'Pinpoint the area where peasants sought revenue collection relaxation in 1917 due to crop failure and plague.',
+          },
+        ],
+        hint: 'In western India, just south of Ahmedabad.',
+        explanation: 'Answer: Kheda. In 1917, Gandhiji organized satyagraha in Kheda demanding relaxation of land revenue after crop failure and plague.',
+      },
+      {
+        id: 'hist-ahmedabad-1918',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Satyagraha Movements',
+        name: 'Ahmedabad — Cotton Mill Workers Satyagraha (1918)',
+        region: 'Gujarat',
+        lat: 23.0225,
+        lon: 72.5714,
+        type: 'Satyagraha',
+        prompt: 'Locate the industrial city along the Sabarmati River where Mahatma Gandhi led a 1918 satyagraha movement among cotton mill workers.',
+        questions: [
+          {
+            style: 'PYQ • Mill Workers (1918)',
+            prompt: 'The place where Mahatma Gandhi went in 1918 to organise a satyagraha movement amongst cotton mill workers.',
+          },
+          {
+            style: 'PYQ • Sabarmati Clue',
+            prompt: 'Identify the industrial city on the Sabarmati River where cotton mill workers staged a 1918 satyagraha led by Gandhiji.',
+          },
+          {
+            style: 'PYQ • Labour Struggle',
+            prompt: 'Pinpoint the centre of the 1918 satyagraha movement among textile mill workers.',
+          },
+        ],
+        hint: 'Major textile hub in western India, north of Kheda and inland from the Gulf of Khambhat.',
+        explanation: 'Answer: Ahmedabad. In 1918, Mahatma Gandhi went to Ahmedabad to lead a satyagraha among cotton mill workers.',
+      },
+      {
+        id: 'hist-amritsar-1919',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Jallianwala Bagh Massacre',
+        name: 'Amritsar — Jallianwala Bagh (1919)',
+        region: 'Punjab',
+        lat: 31.6340,
+        lon: 74.8723,
+        type: 'Historic Event',
+        prompt: 'Pinpoint the historic city associated with the 13 April 1919 Jallianwala Bagh massacre, protests against the Rowlatt Act, and the imposition of martial law.',
+        questions: [
+          {
+            style: 'PYQ • Jallianwala Bagh',
+            prompt: 'Identify the place associated with the Jallianwala Bagh incident of 13 April 1919.',
+          },
+          {
+            style: 'PYQ • Rowlatt Protests',
+            prompt: 'Pinpoint the city where protests against the Rowlatt Act and martial law led to the tragic firing at an enclosed ground in April 1919.',
+          },
+          {
+            style: 'PYQ • North-West Clue',
+            prompt: 'Drop a pin on the northwestern city between the Ravi and Beas rivers where the 1919 Jallianwala Bagh massacre occurred.',
+          },
+        ],
+        hint: 'In northwestern India between the Ravi and Beas rivers.',
+        explanation: 'Answer: Amritsar. The Jallianwala Bagh incident took place on 13 April 1919 in Amritsar, triggering widespread protests and violence.',
+      },
+      {
+        id: 'hist-dandi-1930',
+        chapter: 'History • Ch-2',
+        category: 'History (Nationalism in India)',
+        topic: 'Civil Disobedience Movement',
+        name: 'Dandi — Salt March Endpoint (1930)',
+        region: 'Gujarat',
+        lat: 20.8969,
+        lon: 72.8012,
+        type: 'Historic Event',
+        prompt: 'Drop a pin on the coastal village where Mahatma Gandhi concluded his 240-mile salt march and ceremonially manufactured salt, violating the British salt law.',
+        questions: [
+          {
+            style: 'PYQ • Civil Disobedience',
+            prompt: 'The place where Mahatma Gandhi broke the salt law by manufacturing salt from seawater, marking the beginning of the Civil Disobedience Movement.',
+          },
+          {
+            style: 'PYQ • Salt March End',
+            prompt: 'Pinpoint the coastal destination reached at the end of Gandhiji’s 240-mile march from Sabarmati in 1930.',
+          },
+          {
+            style: 'PYQ • Arabian Sea Coast',
+            prompt: 'Identify the western coastal spot where seawater was ceremonially boiled to produce salt in April 1930.',
+          },
+        ],
+        hint: 'On the Arabian Sea coast in western India (south of Surat/Navsari).',
+        explanation: 'Answer: Dandi. Mahatma Gandhi reached Dandi on the western coast and ceremonially boiled seawater to make salt on 6 April 1930, beginning Civil Disobedience.',
+      },
+
+      // ================= GEOGRAPHY: CH-3 WATER RESOURCES (DAMS) =================
+      {
+        id: 'dam-salal',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Salal Dam',
+        region: 'Jammu & Kashmir',
+        lat: 33.1400,
+        lon: 74.8000,
+        type: 'Multipurpose Dam',
+        prompt: 'Pinpoint this dam project built across the Chenab River in northern India.',
+        questions: [
+          {
+            style: 'PYQ • River Valley Project',
+            prompt: 'Locate and label the dam built on the Chenab River.',
+          },
+          {
+            style: 'PYQ • Northern Basin',
+            prompt: 'Identify this major dam situated on the Chenab River in the northern mountains.',
+          },
+          {
+            style: 'PYQ • Hydel Project',
+            prompt: 'Pinpoint the dam constructed across the Chenab River north of Jammu.',
+          },
+        ],
+        hint: 'Located in the Chenab valley in the far north, north of Jammu city.',
+        explanation: 'Answer: Salal Dam. Salal Dam is constructed on the Chenab River.',
+      },
+      {
+        id: 'dam-bhakra-nangal',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Bhakra Nangal Dam',
+        region: 'Himachal Pradesh / Punjab',
+        validStates: ['himachal pradesh', 'punjab'],
+        lat: 31.4126,
+        lon: 76.4330,
+        type: 'Multipurpose Dam',
+        prompt: 'Locate this major multipurpose river valley project built on the Sutlej-Beas basin in northern India used for hydel power and irrigation.',
+        questions: [
+          {
+            style: 'PYQ • Sutlej-Beas Basin',
+            prompt: 'Locate and label the Bhakra Nangal project on the Sutlej River.',
+          },
+          {
+            style: 'PYQ • Hydel & Irrigation',
+            prompt: 'Identify this multipurpose river valley project in the Sutlej-Beas basin used both for hydel power production and irrigation.',
+          },
+          {
+            style: 'PYQ • Foothill Dam',
+            prompt: 'Pinpoint the major dam built across the Sutlej River along the northern Himalayan foothills.',
+          },
+        ],
+        hint: 'On the Sutlej River along the northern Himalayan foothills.',
+        explanation: 'Answer: Bhakra Nangal Dam. The Bhakra Nangal project sits on the Sutlej River in northern India.',
+      },
+      {
+        id: 'dam-tehri',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Tehri Dam',
+        region: 'Uttarakhand',
+        lat: 30.3778,
+        lon: 78.4803,
+        type: 'Multipurpose Dam',
+        prompt: 'Pinpoint this major dam located on the Bhagirathi River in the central Himalayas.',
+        questions: [
+          {
+            style: 'PYQ • Bhagirathi River',
+            prompt: 'Locate and label the dam constructed on the Bhagirathi River.',
+          },
+          {
+            style: 'PYQ • Himalayan Dam',
+            prompt: 'Identify this major dam built across the Bhagirathi River in the central Himalayas.',
+          },
+          {
+            style: 'PYQ • Ganga Headstream',
+            prompt: 'Pinpoint the dam located on the Bhagirathi headstream in northern India.',
+          },
+        ],
+        hint: 'In the Garhwal hills along a headstream of the Ganga.',
+        explanation: 'Answer: Tehri Dam. Tehri Dam is built on the Bhagirathi River.',
+      },
+      {
+        id: 'dam-hirakud',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Hirakud Dam',
+        region: 'Odisha',
+        lat: 21.5687,
+        lon: 83.8726,
+        type: 'Multipurpose Dam',
+        prompt: 'Locate the major multipurpose project built across the Mahanadi River for flood control and irrigation.',
+        questions: [
+          {
+            style: 'PYQ • Mahanadi Project',
+            prompt: 'Locate and label the Hirakud project built across the Mahanadi River.',
+          },
+          {
+            style: 'PYQ • Flood Control',
+            prompt: 'Identify this major multipurpose project in the Mahanadi basin that integrates conservation of water with flood control.',
+          },
+          {
+            style: 'PYQ • Eastern Basin',
+            prompt: 'Pinpoint the dam across the Mahanadi River in eastern-central India.',
+          },
+        ],
+        hint: 'In eastern-central India near Sambalpur along the Mahanadi River.',
+        explanation: 'Answer: Hirakud Dam. Hirakud Dam is built across the Mahanadi River.',
+      },
+      {
+        id: 'dam-rana-pratap-sagar',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Rana Pratap Sagar Dam',
+        region: 'Rajasthan',
+        lat: 24.9167,
+        lon: 75.5833,
+        type: 'Multipurpose Dam',
+        prompt: 'Pinpoint this major dam constructed along the Chambal River in northwestern-central India.',
+        questions: [
+          {
+            style: 'PYQ • Chambal Basin',
+            prompt: 'Locate and label the dam built on the Chambal River.',
+          },
+          {
+            style: 'PYQ • Western-Central Dam',
+            prompt: 'Identify this major dam situated along the Chambal River in northwestern-central India.',
+          },
+          {
+            style: 'PYQ • River Clue',
+            prompt: 'Pinpoint the dam constructed on a major southern tributary of the Yamuna (the Chambal).',
+          },
+        ],
+        hint: 'Located on the Chambal River near Rawatbhata.',
+        explanation: 'Answer: Rana Pratap Sagar Dam. Rana Pratap Sagar Dam is situated on the Chambal River.',
+      },
+      {
+        id: 'dam-sardar-sarovar',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Sardar Sarovar Dam',
+        region: 'Gujarat',
+        lat: 21.8300,
+        lon: 73.7467,
+        type: 'Multipurpose Dam',
+        prompt: 'Locate the major multipurpose dam built across the Narmada River that supplies water to drought-prone western areas.',
+        questions: [
+          {
+            style: 'PYQ • Narmada River',
+            prompt: 'Locate and label the Sardar Sarovar Dam built across the Narmada River.',
+          },
+          {
+            style: 'PYQ • Drought Relief',
+            prompt: 'Identify this major dam across the Narmada River that covers drought-prone and desert areas in western India.',
+          },
+          {
+            style: 'PYQ • Rift Valley Dam',
+            prompt: 'Pinpoint the multipurpose dam constructed on the Narmada River in western India.',
+          },
+        ],
+        hint: 'On the Narmada River in western India (Kevadia / Ekta Nagar area).',
+        explanation: 'Answer: Sardar Sarovar Dam. Sardar Sarovar Dam is constructed across the Narmada River.',
+      },
+      {
+        id: 'dam-nagarjuna-sagar',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Nagarjuna Sagar Dam',
+        region: 'Telangana / Andhra Pradesh',
+        validStates: ['telangana', 'andhra pradesh'],
+        lat: 16.5750,
+        lon: 79.3122,
+        type: 'Multipurpose Dam',
+        prompt: 'Pinpoint this major dam built across the Krishna River on the Deccan plateau.',
+        questions: [
+          {
+            style: 'PYQ • Krishna River',
+            prompt: 'Locate and label the dam built on the Krishna River.',
+          },
+          {
+            style: 'PYQ • Deccan Dam',
+            prompt: 'Identify this major dam constructed across the Krishna River on the Deccan plateau.',
+          },
+          {
+            style: 'PYQ • Peninsular Basin',
+            prompt: 'Pinpoint the dam across the Krishna River between the Telangana plateau and coastal plains.',
+          },
+        ],
+        hint: 'Along the Krishna River between the Telangana plateau and coastal plains.',
+        explanation: 'Answer: Nagarjuna Sagar Dam. Nagarjuna Sagar Dam is built across the Krishna River.',
+      },
+      {
+        id: 'dam-tungabhadra',
+        chapter: 'Geography • Ch-3',
+        category: 'Water Resources (Dams)',
+        topic: 'Major Dams',
+        name: 'Tungabhadra Dam',
+        region: 'Karnataka',
+        lat: 15.2625,
+        lon: 76.3358,
+        type: 'Multipurpose Dam',
+        prompt: 'Locate the dam built across the Tungabhadra River (a major Krishna tributary) in southern India.',
+        questions: [
+          {
+            style: 'PYQ • Krishna Tributary',
+            prompt: 'Locate and label the dam built on the Tungabhadra River.',
+          },
+          {
+            style: 'PYQ • Southern Deccan',
+            prompt: 'Identify this dam constructed across the Tungabhadra River in southern India.',
+          },
+          {
+            style: 'PYQ • River Clue',
+            prompt: 'Pinpoint the major dam on the Tungabhadra River near the Deccan interior.',
+          },
+        ],
+        hint: 'Near Hospet on the Deccan plateau along the Tungabhadra River.',
+        explanation: 'Answer: Tungabhadra Dam. Tungabhadra Dam is located on the Tungabhadra River.',
+      },
+
+      // ================= GEOGRAPHY: CH-5 MINERALS & ENERGY RESOURCES =================
+      // Iron Ore Mines
+      {
+        id: 'iron-mayurbhanj',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Iron Ore Mines',
+        name: 'Mayurbhanj Iron Ore Belt',
+        region: 'Odisha',
+        lat: 21.9300,
+        lon: 86.7300,
+        type: 'Iron Ore Mine',
+        prompt: 'Identify this major high-grade hematite iron ore mining area in eastern India (part of the Odisha–Jharkhand belt).',
+        questions: [
+          {
+            style: 'PYQ • Iron Ore Mine',
+            prompt: 'Identify this major iron ore mining area in the Odisha–Jharkhand belt.',
+          },
+          {
+            style: 'PYQ • Hematite Belt',
+            prompt: 'Pinpoint this high-grade hematite iron ore deposit in eastern peninsular India.',
+          },
+          {
+            style: 'PYQ • Mineral Clue',
+            prompt: 'Drop a pin on this major iron ore mining district located near the Chota Nagpur fringe in eastern India.',
+          },
+        ],
+        hint: 'In northern-eastern peninsular India near the Chota Nagpur fringe.',
+        explanation: 'Answer: Mayurbhanj. Mayurbhanj (along with Kendujhar) is a key iron ore mining area in the Odisha–Jharkhand belt.',
+      },
+      {
+        id: 'iron-durg',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Iron Ore Mines',
+        name: 'Durg Iron Ore Area',
+        region: 'Chhattisgarh',
+        lat: 21.1904,
+        lon: 81.2849,
+        type: 'Iron Ore Mine',
+        prompt: 'Identify this iron ore mining district in central-eastern India (Durg–Bastar–Chandrapur belt) close to a major steel complex.',
+        questions: [
+          {
+            style: 'PYQ • Iron Ore Belt',
+            prompt: 'Identify this iron ore mining area in the Durg–Bastar–Chandrapur belt.',
+          },
+          {
+            style: 'PYQ • Central India Mine',
+            prompt: 'Pinpoint this iron ore mining centre in central-eastern India located near a major steel plant.',
+          },
+          {
+            style: 'PYQ • Mahanadi Basin',
+            prompt: 'Drop a pin on this iron ore mining area in the Mahanadi basin of central India.',
+          },
+        ],
+        hint: 'In the Mahanadi basin of central India, just west of Raipur.',
+        explanation: 'Answer: Durg. Durg lies in the Durg–Bastar–Chandrapur iron ore belt.',
+      },
+      {
+        id: 'iron-bailadila',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Iron Ore Mines',
+        name: 'Bailadila Range',
+        region: 'Chhattisgarh',
+        lat: 18.7300,
+        lon: 81.2300,
+        type: 'Iron Ore Mine',
+        prompt: 'Identify these famous 14 deposits of super high-grade hematite iron ore in the Bastar hills of central-eastern India, known for steel-making and export via Visakhapatnam.',
+        questions: [
+          {
+            style: 'PYQ • Super High-Grade Ore',
+            prompt: 'Identify the hill range famous for 14 deposits of super high-grade hematite iron ore with physical properties needed for steel-making.',
+          },
+          {
+            style: 'PYQ • Export Corridor',
+            prompt: 'Pinpoint this iron ore range in the Bastar hills whose ore is exported to Japan and South Korea via Visakhapatnam port.',
+          },
+          {
+            style: 'PYQ • Ox-Hump Hills',
+            prompt: 'Locate this iron ore deposit in central-eastern India resembling the hump of an ox.',
+          },
+        ],
+        hint: 'In the Bastar hills of peninsular India, shaped like the hump of an ox.',
+        explanation: 'Answer: Bailadila. The Bailadila hills in Bastar contain super high-grade hematite iron ore.',
+      },
+      {
+        id: 'iron-bellary',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Iron Ore Mines',
+        name: 'Bellary Iron Ore Region',
+        region: 'Karnataka',
+        lat: 15.1394,
+        lon: 76.9214,
+        type: 'Iron Ore Mine',
+        prompt: 'Identify this major iron ore mining centre in the Bellary–Chitradurga–Chikkamagaluru–Tumkur belt of southern India.',
+        questions: [
+          {
+            style: 'PYQ • Southern Iron Belt',
+            prompt: 'Identify this major iron ore mining centre in the Bellary–Chitradurga–Chikkamagaluru–Tumkur belt.',
+          },
+          {
+            style: 'PYQ • Deccan Plateau',
+            prompt: 'Pinpoint this prominent iron ore mining region on the Deccan plateau near the Tungabhadra basin.',
+          },
+          {
+            style: 'PYQ • Mineral Clue',
+            prompt: 'Drop a pin on this major iron ore centre in southern India.',
+          },
+        ],
+        hint: 'On the Deccan plateau near the Tungabhadra basin and Vijayanagar.',
+        explanation: 'Answer: Bellary. Bellary is a key hub in the Bellary–Chitradurga–Chikkamagaluru–Tumkur iron ore belt.',
+      },
+      {
+        id: 'iron-kudremukh',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Iron Ore Mines',
+        name: 'Kudremukh Iron Ore Deposits',
+        region: 'Karnataka',
+        lat: 13.2260,
+        lon: 75.2500,
+        type: 'Iron Ore Mine',
+        prompt: 'Identify this Western Ghats iron ore deposit in southern India, famed for its horse-face peak and slurry pipeline transport to a coastal port.',
+        questions: [
+          {
+            style: 'PYQ • Slurry Pipeline',
+            prompt: 'Identify this iron ore deposit in the Western Ghats transported as slurry through a pipeline to a port near Mangaluru.',
+          },
+          {
+            style: 'PYQ • Horse Peak Clue',
+            prompt: 'Pinpoint the Western Ghats iron ore site whose name means "horse" in Kannada due to its peak profile.',
+          },
+          {
+            style: 'PYQ • Western Ghats Ore',
+            prompt: 'Drop a pin on this major iron ore deposit in the Western Ghats of southern India.',
+          },
+        ],
+        hint: 'In the Western Ghats of southwestern peninsular India.',
+        explanation: 'Answer: Kudremukh. Kudremukh in the Western Ghats is a major iron ore deposit known for its "horse" peak profile.',
+      },
+
+      // Coal Mines
+      {
+        id: 'coal-raniganj',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Coal Mines',
+        name: 'Raniganj Coalfield',
+        region: 'West Bengal',
+        lat: 23.6200,
+        lon: 87.1300,
+        type: 'Coal Mine',
+        prompt: 'Identify this historic Gondwana coal mine in eastern India (Damodar valley region), adjacent to Jharia–Bokaro.',
+        questions: [
+          {
+            style: 'PYQ • Gondwana Coal',
+            prompt: 'Identify this major Gondwana coal mine in eastern India.',
+          },
+          {
+            style: 'PYQ • Damodar Basin',
+            prompt: 'Pinpoint this historic coal mining centre in the lower Damodar valley.',
+          },
+          {
+            style: 'PYQ • Coal Field Clue',
+            prompt: 'Drop a pin on this major coal mine in eastern India located west of Durgapur.',
+          },
+        ],
+        hint: 'In the lower Damodar valley near Asansol and Durgapur.',
+        explanation: 'Answer: Raniganj. Raniganj is a major Gondwana coal mine in eastern India.',
+      },
+      {
+        id: 'coal-bokaro',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Coal Mines',
+        name: 'Bokaro Coalfield',
+        region: 'Jharkhand',
+        lat: 23.7873,
+        lon: 86.1511,
+        type: 'Coal Mine',
+        prompt: 'Identify this major Damodar valley coking coal mining centre on the Chota Nagpur plateau.',
+        questions: [
+          {
+            style: 'PYQ • Damodar Valley Coal',
+            prompt: 'Identify this major coal mining centre in the Damodar valley.',
+          },
+          {
+            style: 'PYQ • Chota Nagpur',
+            prompt: 'Pinpoint this important coal mine on the Chota Nagpur plateau.',
+          },
+          {
+            style: 'PYQ • Energy Source',
+            prompt: 'Drop a pin on this coal mining field in the Damodar basin of eastern-central India.',
+          },
+        ],
+        hint: 'In the Damodar valley, west of Dhanbad/Jharia.',
+        explanation: 'Answer: Bokaro. Bokaro is a prominent coal mining centre in the Damodar valley.',
+      },
+      {
+        id: 'coal-talcher',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Coal Mines',
+        name: 'Talcher Coalfield',
+        region: 'Odisha',
+        lat: 20.9501,
+        lon: 85.2165,
+        type: 'Coal Mine',
+        prompt: 'Identify this major Gondwana coal mine located in the Brahmani River valley of eastern India.',
+        questions: [
+          {
+            style: 'PYQ • Brahmani Basin',
+            prompt: 'Identify this major coal mine in the Brahmani valley.',
+          },
+          {
+            style: 'PYQ • Eastern Coal',
+            prompt: 'Pinpoint this important Gondwana coal mining area in eastern-central India.',
+          },
+          {
+            style: 'PYQ • River Valley Clue',
+            prompt: 'Drop a pin on this coal field located in the Brahmani River valley north-northwest of Cuttack.',
+          },
+        ],
+        hint: 'In the Brahmani basin north-northwest of Cuttack/Bhubaneswar.',
+        explanation: 'Answer: Talcher. Talcher is a major coal mine in eastern-central India.',
+      },
+      {
+        id: 'coal-neyveli',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Coal Mines',
+        name: 'Neyveli Lignite Mines',
+        region: 'Tamil Nadu',
+        lat: 11.5400,
+        lon: 79.4800,
+        type: 'Coal Mine',
+        prompt: 'Identify this Tertiary lignite (brown coal) mining area in southern India used extensively for thermal power generation.',
+        questions: [
+          {
+            style: 'PYQ • Lignite Coal',
+            prompt: 'Identify this major lignite (brown coal) mining centre in southern India.',
+          },
+          {
+            style: 'PYQ • Tertiary Coal',
+            prompt: 'Pinpoint this Tertiary lignite coal deposit used for electricity generation in southern India.',
+          },
+          {
+            style: 'PYQ • Coastal Plain Clue',
+            prompt: 'Drop a pin on this lignite mining area in the southeastern coastal plains south of Puducherry.',
+          },
+        ],
+        hint: 'In southeastern coastal plains south of Puducherry.',
+        explanation: 'Answer: Neyveli. Neyveli is famous for Tertiary lignite coal reserves.',
+      },
+
+      // Oil Fields
+      {
+        id: 'oil-digboi',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Oil Fields',
+        name: 'Digboi Oil Field',
+        region: 'Assam',
+        lat: 27.3600,
+        lon: 95.6200,
+        type: 'Oil Field',
+        prompt: 'Identify the oldest oil field and refinery hub in India, located in the upper Brahmaputra valley.',
+        questions: [
+          {
+            style: 'PYQ • Oldest Oil Field',
+            prompt: 'Identify the oldest oil-producing field in India.',
+          },
+          {
+            style: 'PYQ • Brahmaputra Valley',
+            prompt: 'Pinpoint this historic petroleum field in the upper Brahmaputra valley of northeastern India.',
+          },
+          {
+            style: 'PYQ • Petroleum Clue',
+            prompt: 'Drop a pin on India’s oldest oil field located near the northeastern tip of the Brahmaputra valley.',
+          },
+        ],
+        hint: 'Near the northeastern tip of the Brahmaputra valley.',
+        explanation: 'Answer: Digboi. Digboi is the oldest oil field in India.',
+      },
+      {
+        id: 'oil-naharkatia',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Oil Fields',
+        name: 'Naharkatia Oil Field',
+        region: 'Assam',
+        lat: 27.2833,
+        lon: 95.3333,
+        type: 'Oil Field',
+        prompt: 'Identify this major petroleum-producing oil field in the upper Brahmaputra / Burhi Dihing basin.',
+        questions: [
+          {
+            style: 'PYQ • North-East Oil',
+            prompt: 'Identify this major oil field in the upper Brahmaputra valley.',
+          },
+          {
+            style: 'PYQ • Petroleum Belt',
+            prompt: 'Pinpoint this oil field situated in northeastern India’s petroleum belt, southwest of Digboi.',
+          },
+          {
+            style: 'PYQ • River Basin Clue',
+            prompt: 'Drop a pin on this petroleum-producing field in the upper Brahmaputra valley.',
+          },
+        ],
+        hint: 'In the eastern Brahmaputra belt, southwest of Digboi.',
+        explanation: 'Answer: Naharkatia. Naharkatia is a key oil field in northeastern India’s petroleum belt.',
+      },
+      {
+        id: 'oil-mumbai-high',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Oil Fields',
+        name: 'Mumbai High Offshore Oil Field',
+        region: 'Arabian Sea (Offshore Maharashtra)',
+        lat: 19.4000,
+        lon: 71.3500,
+        type: 'Offshore Oil Field',
+        prompt: 'Pinpoint India’s premier offshore petroleum field situated in the Arabian Sea west-northwest of Mumbai.',
+        questions: [
+          {
+            style: 'PYQ • Offshore Oil Field',
+            prompt: 'Locate and label this major offshore oil field in the Arabian Sea.',
+          },
+          {
+            style: 'PYQ • Continental Shelf',
+            prompt: 'Pinpoint India’s leading offshore petroleum field on the continental shelf in the Arabian Sea.',
+          },
+          {
+            style: 'PYQ • Sea Clue',
+            prompt: 'Drop a pin in the Arabian Sea west-northwest of Mumbai on this major offshore oil field.',
+          },
+        ],
+        hint: 'Out in the Arabian Sea on the continental shelf off the west coast.',
+        explanation: 'Answer: Mumbai High. Mumbai High is a major offshore oil field in the Arabian Sea.',
+      },
+      {
+        id: 'oil-bassein',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Oil Fields',
+        name: 'Bassein (Bassein / Vasai) Offshore Oil Field',
+        region: 'Arabian Sea (Offshore Maharashtra)',
+        lat: 19.3000,
+        lon: 72.1000,
+        type: 'Offshore Oil Field',
+        prompt: 'Pinpoint this offshore oil and gas field in the Arabian Sea off the Konkan/North western coast near Mumbai High.',
+        questions: [
+          {
+            style: 'PYQ • Arabian Sea Field',
+            prompt: 'Identify this offshore oil and gas field in the Arabian Sea.',
+          },
+          {
+            style: 'PYQ • West Coast Offshore',
+            prompt: 'Pinpoint this offshore petroleum field in the Arabian Sea off the western coast.',
+          },
+          {
+            style: 'PYQ • Energy Clue',
+            prompt: 'Drop a pin in the Arabian Sea between Mumbai High and the western coast.',
+          },
+        ],
+        hint: 'In the Arabian Sea between Mumbai High and the western coast.',
+        explanation: 'Answer: Bassein. Bassein is a major offshore petroleum field in the Arabian Sea.',
+      },
+      {
+        id: 'oil-kalol',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Oil Fields',
+        name: 'Kalol Oil Field',
+        region: 'Gujarat',
+        lat: 23.2400,
+        lon: 72.5000,
+        type: 'Oil Field',
+        prompt: 'Identify this onshore petroleum field in the Cambay basin of western India, north of Ahmedabad.',
+        questions: [
+          {
+            style: 'PYQ • Cambay Basin',
+            prompt: 'Identify this onshore oil field in the Cambay basin of western India.',
+          },
+          {
+            style: 'PYQ • Onshore Oil',
+            prompt: 'Pinpoint this petroleum-producing field in western India north of Ahmedabad.',
+          },
+          {
+            style: 'PYQ • Mineral Oil Clue',
+            prompt: 'Drop a pin on this onshore oil field in the Cambay basin.',
+          },
+        ],
+        hint: 'In the Cambay basin north-central west coast.',
+        explanation: 'Answer: Kalol. Kalol is an important onshore oil field in the Cambay basin.',
+      },
+      {
+        id: 'oil-ankleshwar',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Oil Fields',
+        name: 'Ankleshwar Oil Field',
+        region: 'Gujarat',
+        lat: 21.6264,
+        lon: 73.0152,
+        type: 'Oil Field',
+        prompt: 'Identify this renowned onshore oil field in western India near the Narmada estuary.',
+        questions: [
+          {
+            style: 'PYQ • Western Oil Field',
+            prompt: 'Identify this major onshore oil field in western India.',
+          },
+          {
+            style: 'PYQ • Estuary Clue',
+            prompt: 'Pinpoint this well-known onshore oil field located in western India near the Narmada basin.',
+          },
+          {
+            style: 'PYQ • Petroleum Clue',
+            prompt: 'Drop a pin on this onshore oil field between Vadodara and Surat.',
+          },
+        ],
+        hint: 'Near Bharuch in the Gulf of Khambhat belt, between Vadodara and Surat.',
+        explanation: 'Answer: Ankleshwar. Ankleshwar is one of western India’s most famous onshore oil fields.',
+      },
+
+      // Thermal Power Plants
+      {
+        id: 'thermal-namrup',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Thermal Power Plants',
+        name: 'Namrup Thermal Power Plant',
+        region: 'Assam',
+        lat: 27.1800,
+        lon: 95.3600,
+        type: 'Thermal Power Plant',
+        prompt: 'Locate this thermal power station in the upper Brahmaputra valley associated with natural gas/energy infrastructure.',
+        questions: [
+          {
+            style: 'PYQ • Thermal Plant',
+            prompt: 'Locate and label this Thermal Power Plant in the upper Brahmaputra valley.',
+          },
+          {
+            style: 'PYQ • North-East Power',
+            prompt: 'Identify this thermal power station in northeastern India.',
+          },
+          {
+            style: 'PYQ • Energy Clue',
+            prompt: 'Pinpoint this thermal power plant located in the eastern Brahmaputra valley.',
+          },
+        ],
+        hint: 'In the eastern Brahmaputra valley, south of Naharkatia.',
+        explanation: 'Answer: Namrup Thermal Power Plant. Namrup Thermal Power Plant is located in upper Assam.',
+      },
+      {
+        id: 'thermal-singrauli',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Thermal Power Plants',
+        name: 'Singrauli Thermal Power Plant',
+        region: 'Madhya Pradesh',
+        lat: 24.1992,
+        lon: 82.6753,
+        type: 'Thermal Power Plant',
+        prompt: 'Locate this major coal-based thermal power plant in central-eastern India near a major coalfield.',
+        questions: [
+          {
+            style: 'PYQ • Coal Thermal Plant',
+            prompt: 'Locate and label this major Thermal Power Plant in central-eastern India.',
+          },
+          {
+            style: 'PYQ • Coalfield Link',
+            prompt: 'Identify this thermal power station situated close to a major coalfield in central India.',
+          },
+          {
+            style: 'PYQ • Power Grid Clue',
+            prompt: 'Pinpoint this thermal power plant in the Rihand/Son basin.',
+          },
+        ],
+        hint: 'In the Rihand/Son basin near the tri-junction of central and eastern plains.',
+        explanation: 'Answer: Singrauli Thermal Power Plant. Singrauli Thermal Power Plant is located near the Singrauli coalfield.',
+      },
+      {
+        id: 'thermal-ramagundam',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Thermal Power Plants',
+        name: 'Ramagundam Thermal Power Plant',
+        region: 'Telangana',
+        lat: 18.7550,
+        lon: 79.4740,
+        type: 'Thermal Power Plant',
+        prompt: 'Locate this major thermal power station in the Godavari basin of the Deccan plateau.',
+        questions: [
+          {
+            style: 'PYQ • Godavari Basin',
+            prompt: 'Locate and label this Thermal Power Plant in the Godavari valley.',
+          },
+          {
+            style: 'PYQ • Deccan Power',
+            prompt: 'Identify this major thermal power station on the Deccan plateau.',
+          },
+          {
+            style: 'PYQ • River Clue',
+            prompt: 'Pinpoint this thermal power plant situated in the northern Godavari basin.',
+          },
+        ],
+        hint: 'In the northern Godavari valley of the Deccan plateau.',
+        explanation: 'Answer: Ramagundam Thermal Power Plant. Ramagundam Thermal Power Plant is located in the Godavari basin.',
+      },
+
+      // Nuclear Power Plants
+      {
+        id: 'nuclear-narora',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Nuclear Power Plants',
+        name: 'Narora Nuclear Power Plant',
+        region: 'Uttar Pradesh',
+        lat: 28.1970,
+        lon: 78.3780,
+        type: 'Nuclear Power Plant',
+        prompt: 'Locate this nuclear power station situated on the banks of the Ganga in the upper Ganga plain.',
+        questions: [
+          {
+            style: 'PYQ • Nuclear Plant',
+            prompt: 'Locate and label this Nuclear Power Plant in northern India.',
+          },
+          {
+            style: 'PYQ • Ganga Plain Clue',
+            prompt: 'Identify this nuclear power station located along the upper Ganga plain.',
+          },
+          {
+            style: 'PYQ • Atomic Energy',
+            prompt: 'Pinpoint this nuclear power plant situated southeast of Delhi along the Ganga.',
+          },
+        ],
+        hint: 'Along the upper Ganga southeast of Delhi.',
+        explanation: 'Answer: Narora Nuclear Power Plant. Narora Nuclear Power Plant is located along the Ganga in northern India.',
+      },
+      {
+        id: 'nuclear-kakrapar',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Nuclear Power Plants',
+        name: 'Kakrapar Nuclear Power Plant',
+        region: 'Gujarat',
+        lat: 21.2360,
+        lon: 73.3510,
+        type: 'Nuclear Power Plant',
+        prompt: 'Locate this nuclear power plant in western India along the Tapi River.',
+        questions: [
+          {
+            style: 'PYQ • Tapi Basin Nuclear',
+            prompt: 'Locate and label this Nuclear Power Plant in western India.',
+          },
+          {
+            style: 'PYQ • River Clue',
+            prompt: 'Identify this nuclear power plant located near the Tapi River in western India.',
+          },
+          {
+            style: 'PYQ • Atomic Power',
+            prompt: 'Pinpoint this nuclear power station situated east of Surat in western India.',
+          },
+        ],
+        hint: 'Along the Tapi River in western India, east of Surat.',
+        explanation: 'Answer: Kakrapar Nuclear Power Plant. Kakrapar Nuclear Power Plant is located along the Tapi River.',
+      },
+      {
+        id: 'nuclear-tarapur',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Nuclear Power Plants',
+        name: 'Tarapur Nuclear Power Plant',
+        region: 'Maharashtra',
+        lat: 19.8290,
+        lon: 72.6580,
+        type: 'Nuclear Power Plant',
+        prompt: 'Locate India’s first nuclear power station, situated on the western coast north of Mumbai.',
+        questions: [
+          {
+            style: 'PYQ • First Nuclear Plant',
+            prompt: 'Locate and label this Nuclear Power Plant on the western coast.',
+          },
+          {
+            style: 'PYQ • Konkan Coast Clue',
+            prompt: 'Identify this nuclear power station on the western coast north of Mumbai.',
+          },
+          {
+            style: 'PYQ • Atomic Energy',
+            prompt: 'Pinpoint this coastal nuclear power plant along the Arabian Sea north of Mumbai.',
+          },
+        ],
+        hint: 'On the Konkan coast north of Mumbai.',
+        explanation: 'Answer: Tarapur Nuclear Power Plant. Tarapur is India’s oldest operational nuclear power plant.',
+      },
+      {
+        id: 'nuclear-kalpakkam',
+        chapter: 'Geography • Ch-5',
+        category: 'Minerals & Energy',
+        topic: 'Nuclear Power Plants',
+        name: 'Kalpakkam Nuclear Power Plant',
+        region: 'Tamil Nadu',
+        lat: 12.5560,
+        lon: 80.1730,
+        type: 'Nuclear Power Plant',
+        prompt: 'Locate this coastal nuclear power station on the southeastern coast, south of Chennai.',
+        questions: [
+          {
+            style: 'PYQ • East Coast Nuclear',
+            prompt: 'Locate and label this Nuclear Power Plant on the southeastern coast.',
+          },
+          {
+            style: 'PYQ • Coromandel Clue',
+            prompt: 'Identify this nuclear power station on the Bay of Bengal coast south of Chennai.',
+          },
+          {
+            style: 'PYQ • Atomic Energy',
+            prompt: 'Pinpoint this coastal nuclear power plant in southern India.',
+          },
+        ],
+        hint: 'On the Coromandel / Bay of Bengal coast south of Chennai.',
+        explanation: 'Answer: Kalpakkam Nuclear Power Plant. Kalpakkam Nuclear Power Plant is situated on the southeastern coast.',
+      },
+
+      // ================= GEOGRAPHY: CH-6 MANUFACTURING INDUSTRIES =================
+      // Cotton Textile Industries
+      {
+        id: 'cotton-indore',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Cotton Textile',
+        name: 'Indore Cotton Textile Centre',
+        region: 'Madhya Pradesh',
+        lat: 22.7196,
+        lon: 75.8577,
+        type: 'Cotton Textile',
+        prompt: 'Locate this major cotton textile industrial hub on the Malwa plateau in central India.',
+        questions: [
+          {
+            style: 'PYQ • Cotton Textile Hub',
+            prompt: 'Locate and label this Cotton Textile industrial centre in central India.',
+          },
+          {
+            style: 'PYQ • Malwa Plateau',
+            prompt: 'Identify this major cotton textile hub situated on the Malwa plateau.',
+          },
+          {
+            style: 'PYQ • Agro-Based Industry',
+            prompt: 'Pinpoint this important cotton textile centre in central-western India.',
+          },
+        ],
+        hint: 'In the Malwa cotton-growing belt of central India.',
+        explanation: 'Answer: Indore. Indore is a prominent cotton textile centre on the Malwa plateau.',
+      },
+      {
+        id: 'cotton-mumbai',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Cotton Textile',
+        name: 'Mumbai Cotton Textile Hub',
+        region: 'Maharashtra',
+        lat: 19.0760,
+        lon: 72.8777,
+        type: 'Cotton Textile',
+        prompt: 'Locate the historic "Cottonopolis" coastal city of western India known for its humid maritime climate and proximity to Deccan cotton.',
+        questions: [
+          {
+            style: 'PYQ • Maritime Textile',
+            prompt: 'Locate and label this major Cotton Textile centre on the western coast.',
+          },
+          {
+            style: 'PYQ • Location Factor',
+            prompt: 'Identify this coastal textile hub favoured by a moist sea climate, port facilities, and nearby black-soil cotton.',
+          },
+          {
+            style: 'PYQ • West Coast Hub',
+            prompt: 'Pinpoint this major cotton textile city on the Arabian Sea coast.',
+          },
+        ],
+        hint: 'On the Arabian Sea coast, south of Tarapur.',
+        explanation: 'Answer: Mumbai. Mumbai’s humid climate, port access, and proximity to Deccan cotton made it a premier cotton textile hub.',
+      },
+      {
+        id: 'cotton-surat',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Cotton Textile',
+        name: 'Surat Textile Centre',
+        region: 'Gujarat',
+        lat: 21.1702,
+        lon: 72.8311,
+        type: 'Cotton Textile',
+        prompt: 'Locate this major textile and diamond city on the Tapi River estuary on India’s west coast.',
+        questions: [
+          {
+            style: 'PYQ • West Coast Textile',
+            prompt: 'Locate and label this textile centre on the western coast.',
+          },
+          {
+            style: 'PYQ • Tapi Estuary',
+            prompt: 'Identify this major textile city near the Tapi estuary on India’s west coast.',
+          },
+          {
+            style: 'PYQ • Industrial Clue',
+            prompt: 'Pinpoint this western coastal textile hub south of Bharuch.',
+          },
+        ],
+        hint: 'Coastal city on the west coast, south of Bharuch/Ankleshwar.',
+        explanation: 'Answer: Surat. Surat is a major textile centre near the Tapi estuary.',
+      },
+      {
+        id: 'cotton-kanpur',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Cotton Textile',
+        name: 'Kanpur Textile Centre',
+        region: 'Uttar Pradesh',
+        lat: 26.4499,
+        lon: 80.3319,
+        type: 'Cotton Textile',
+        prompt: 'Locate this major Ganga-side industrial city in the central Ganga plain known for cotton textiles.',
+        questions: [
+          {
+            style: 'PYQ • Ganga Plain Textile',
+            prompt: 'Locate and label this Cotton Textile centre in northern-central India.',
+          },
+          {
+            style: 'PYQ • Ganga Bank Clue',
+            prompt: 'Identify this major industrial and cotton textile city situated along the Ganga.',
+          },
+          {
+            style: 'PYQ • Plain Clue',
+            prompt: 'Pinpoint this cotton textile hub in the central Ganga plain.',
+          },
+        ],
+        hint: 'Along the Ganga in the central plains, southwest of Lucknow.',
+        explanation: 'Answer: Kanpur. Kanpur is a key cotton textile centre along the Ganga.',
+      },
+      {
+        id: 'cotton-coimbatore',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Cotton Textile',
+        name: 'Coimbatore Cotton Textile Hub',
+        region: 'Tamil Nadu',
+        lat: 11.0168,
+        lon: 76.9558,
+        type: 'Cotton Textile',
+        prompt: 'Locate this major southern cotton textile centre near the Palakkad gap, often called the "Manchester of South India".',
+        questions: [
+          {
+            style: 'PYQ • Southern Textile',
+            prompt: 'Locate and label this major Cotton Textile centre in southern India.',
+          },
+          {
+            style: 'PYQ • Palakkad Gap',
+            prompt: 'Identify this prominent cotton textile hub in southern India near the Western Ghats.',
+          },
+          {
+            style: 'PYQ • Textile Hub',
+            prompt: 'Pinpoint this major southern cotton textile centre.',
+          },
+        ],
+        hint: 'In southern India near the Western Ghats and Palakkad gap.',
+        explanation: 'Answer: Coimbatore. Coimbatore is a major cotton textile centre in southern India.',
+      },
+
+      // Iron & Steel Plants
+      {
+        id: 'steel-bokaro',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Iron & Steel Plants',
+        name: 'Bokaro Steel Plant',
+        region: 'Jharkhand',
+        lat: 23.6693,
+        lon: 86.1511,
+        type: 'Iron & Steel Plant',
+        prompt: 'Locate this integrated iron and steel plant situated in the coal-rich Damodar valley.',
+        questions: [
+          {
+            style: 'PYQ • Iron & Steel Plant',
+            prompt: 'Locate and label this Iron and Steel Plant in the Damodar valley.',
+          },
+          {
+            style: 'PYQ • Basic Industry',
+            prompt: 'Identify this integrated steel plant on the Chota Nagpur plateau.',
+          },
+          {
+            style: 'PYQ • Coal-Steel Link',
+            prompt: 'Pinpoint this steel plant situated in the Damodar basin near major coalfields.',
+          },
+        ],
+        hint: 'On the Chota Nagpur plateau near the Jharia–Raniganj coal belt.',
+        explanation: 'Answer: Bokaro Steel Plant. Bokaro Steel Plant benefits from proximity to coal and iron ore in the Damodar / Chota Nagpur region.',
+      },
+      {
+        id: 'steel-durgapur',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Iron & Steel Plants',
+        name: 'Durgapur Steel Plant',
+        region: 'West Bengal',
+        lat: 23.5204,
+        lon: 87.3119,
+        type: 'Iron & Steel Plant',
+        prompt: 'Locate this integrated steel plant along the Damodar–Hooghly industrial belt in eastern India.',
+        questions: [
+          {
+            style: 'PYQ • Eastern Steel Plant',
+            prompt: 'Locate and label this Iron and Steel Plant in eastern India.',
+          },
+          {
+            style: 'PYQ • Industrial Belt',
+            prompt: 'Identify this steel plant in the Damodar–Hooghly industrial region.',
+          },
+          {
+            style: 'PYQ • Metallurgical Clue',
+            prompt: 'Pinpoint this integrated iron and steel plant east of Raniganj.',
+          },
+        ],
+        hint: 'In the lower Damodar valley, east of Raniganj.',
+        explanation: 'Answer: Durgapur Steel Plant. Durgapur Steel Plant is located in the Damodar–Hooghly industrial belt.',
+      },
+      {
+        id: 'steel-jamshedpur',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Iron & Steel Plants',
+        name: 'Jamshedpur Steel Plant',
+        region: 'Jharkhand',
+        lat: 22.8046,
+        lon: 86.2029,
+        type: 'Iron & Steel Plant',
+        prompt: 'Locate this pioneering steel city in eastern peninsular India at the confluence of the Subarnarekha and Kharkai rivers.',
+        questions: [
+          {
+            style: 'PYQ • Confluence Steel',
+            prompt: 'Locate and label this Iron and Steel Plant in eastern-central India.',
+          },
+          {
+            style: 'PYQ • Chota Nagpur Steel',
+            prompt: 'Identify this major steel plant on the southern Chota Nagpur plateau near Odisha’s iron ore belt.',
+          },
+          {
+            style: 'PYQ • Heavy Industry',
+            prompt: 'Pinpoint this prominent steel plant in eastern peninsular India.',
+          },
+        ],
+        hint: 'On the southern Chota Nagpur plateau, close to northern Odisha’s iron ore.',
+        explanation: 'Answer: Jamshedpur Steel Plant. Jamshedpur is home to India’s first major private-sector integrated steel works.',
+      },
+      {
+        id: 'steel-vijayanagar',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Iron & Steel Plants',
+        name: 'Vijayanagar Steel Plant',
+        region: 'Karnataka',
+        lat: 15.1600,
+        lon: 76.6500,
+        type: 'Iron & Steel Plant',
+        prompt: 'Locate this major integrated steel plant in the Bellary–Hospet iron ore belt of the Deccan plateau.',
+        questions: [
+          {
+            style: 'PYQ • Deccan Steel Plant',
+            prompt: 'Locate and label this Iron and Steel Plant on the Deccan plateau.',
+          },
+          {
+            style: 'PYQ • Ore Belt Clue',
+            prompt: 'Identify this steel plant situated in the Bellary–Hospet iron ore region.',
+          },
+          {
+            style: 'PYQ • Southern Steel',
+            prompt: 'Pinpoint this integrated steel plant in southern India near the Tungabhadra basin.',
+          },
+        ],
+        hint: 'Near Bellary and the Tungabhadra basin.',
+        explanation: 'Answer: Vijayanagar Steel Plant. Vijayanagar Steel Plant is situated near the Bellary iron ore belt.',
+      },
+      {
+        id: 'steel-bhilai',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Iron & Steel Plants',
+        name: 'Bhilai Steel Plant',
+        region: 'Chhattisgarh',
+        lat: 21.2095,
+        lon: 81.4285,
+        type: 'Iron & Steel Plant',
+        prompt: 'Locate this major public-sector integrated steel plant in the Mahanadi basin of central-eastern India, near Durg.',
+        questions: [
+          {
+            style: 'PYQ • Central Steel Plant',
+            prompt: 'Locate and label this Iron and Steel Plant in central-eastern India.',
+          },
+          {
+            style: 'PYQ • Mahanadi Basin',
+            prompt: 'Identify this integrated iron and steel plant in the Mahanadi basin near Durg.',
+          },
+          {
+            style: 'PYQ • Basic Steel Clue',
+            prompt: 'Pinpoint this major steel plant in central-eastern India.',
+          },
+        ],
+        hint: 'In central-eastern India, adjacent to Durg and Raipur.',
+        explanation: 'Answer: Bhilai Steel Plant. Bhilai Steel Plant is one of India’s premier integrated steel plants.',
+      },
+      {
+        id: 'steel-salem',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Iron & Steel Plants',
+        name: 'Salem Steel Plant',
+        region: 'Tamil Nadu',
+        lat: 11.6643,
+        lon: 78.1460,
+        type: 'Iron & Steel Plant',
+        prompt: 'Locate this steel plant in southern India surrounded by hills and iron ore occurrences.',
+        questions: [
+          {
+            style: 'PYQ • Southern Steel Plant',
+            prompt: 'Locate and label this Iron and Steel Plant in southern India.',
+          },
+          {
+            style: 'PYQ • Peninsula Clue',
+            prompt: 'Identify this steel plant in the southern peninsula between Coimbatore and Chennai.',
+          },
+          {
+            style: 'PYQ • Metallurgical Clue',
+            prompt: 'Pinpoint this steel plant in southern India.',
+          },
+        ],
+        hint: 'In the southern peninsula, between Coimbatore and Chennai.',
+        explanation: 'Answer: Salem Steel Plant. Salem Steel Plant is located in southern India.',
+      },
+
+      // Software Technology Parks
+      {
+        id: 'stp-noida',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Noida Software Technology Park',
+        region: 'Uttar Pradesh',
+        lat: 28.5355,
+        lon: 77.3910,
+        type: 'Software Tech Park',
+        prompt: 'Locate this major IT & Software Technology Park hub in the NCR / upper Ganga plain, right next to Delhi.',
+        questions: [
+          {
+            style: 'PYQ • Software Tech Park',
+            prompt: 'Locate and label this Software Technology Park in northern India.',
+          },
+          {
+            style: 'PYQ • Upper Plain IT',
+            prompt: 'Identify this Software Technology Park located near Delhi in the upper Ganga plain.',
+          },
+          {
+            style: 'PYQ • IT Hub Clue',
+            prompt: 'Pinpoint this major Software Technology Park southeast of Delhi.',
+          },
+        ],
+        hint: 'Just southeast of Delhi across the Yamuna.',
+        explanation: 'Answer: Noida. Noida is a major Software Technology Park in the NCR.',
+      },
+      {
+        id: 'stp-gandhinagar',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Gandhinagar Software Technology Park',
+        region: 'Gujarat',
+        lat: 23.2156,
+        lon: 72.6369,
+        type: 'Software Tech Park',
+        prompt: 'Locate this Software Technology Park in a planned western capital city, just north of Ahmedabad.',
+        questions: [
+          {
+            style: 'PYQ • Western Tech Park',
+            prompt: 'Locate and label this Software Technology Park in western India.',
+          },
+          {
+            style: 'PYQ • Sabarmati Clue',
+            prompt: 'Identify this Software Technology Park near the Sabarmati River, north of Ahmedabad.',
+          },
+          {
+            style: 'PYQ • IT Park Clue',
+            prompt: 'Pinpoint this Software Technology Park just north of Ahmedabad.',
+          },
+        ],
+        hint: 'Near the Sabarmati River, north of Ahmedabad.',
+        explanation: 'Answer: Gandhinagar. Gandhinagar hosts a major Software Technology Park.',
+      },
+      {
+        id: 'stp-pune',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Pune Software Technology Park',
+        region: 'Maharashtra',
+        lat: 18.5204,
+        lon: 73.8567,
+        type: 'Software Tech Park',
+        prompt: 'Locate this major IT and engineering hub on the western Deccan plateau, southeast of Mumbai.',
+        questions: [
+          {
+            style: 'PYQ • Deccan Tech Park',
+            prompt: 'Locate and label this Software Technology Park on the western Deccan plateau.',
+          },
+          {
+            style: 'PYQ • Sahyadri Clue',
+            prompt: 'Identify this Software Technology Park located southeast of Mumbai across the Western Ghats.',
+          },
+          {
+            style: 'PYQ • IT Hub Clue',
+            prompt: 'Pinpoint this major IT and Software Technology Park hub in western-central India.',
+          },
+        ],
+        hint: 'Inland across the Sahyadris (Western Ghats) from Mumbai.',
+        explanation: 'Answer: Pune. Pune is a prominent Software Technology Park and IT hub.',
+      },
+      {
+        id: 'stp-hyderabad',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Hyderabad Software Technology Park',
+        region: 'Telangana',
+        lat: 17.3850,
+        lon: 78.4867,
+        type: 'Software Tech Park',
+        prompt: 'Locate this major IT & Software Technology Park metropolis on the central-southern Deccan plateau.',
+        questions: [
+          {
+            style: 'PYQ • Deccan IT Hub',
+            prompt: 'Locate and label this Software Technology Park on the Deccan plateau.',
+          },
+          {
+            style: 'PYQ • Plateau Clue',
+            prompt: 'Identify this major Software Technology Park city northwest of Nagarjuna Sagar.',
+          },
+          {
+            style: 'PYQ • Tech Hub Clue',
+            prompt: 'Pinpoint this prominent Software Technology Park metropolis in central-southern India.',
+          },
+        ],
+        hint: 'On the Deccan plateau, northwest of Nagarjuna Sagar.',
+        explanation: 'Answer: Hyderabad. Hyderabad is a leading Software Technology Park hub on the Deccan plateau.',
+      },
+      {
+        id: 'stp-bengaluru',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Bengaluru Software Technology Park',
+        region: 'Karnataka',
+        lat: 12.9716,
+        lon: 77.5946,
+        type: 'Software Tech Park',
+        prompt: 'Locate India’s premier IT & Software Technology Park hub on the southern Deccan plateau.',
+        questions: [
+          {
+            style: 'PYQ • Premier Tech Park',
+            prompt: 'Locate and label this major Software Technology Park on the southern Deccan plateau.',
+          },
+          {
+            style: 'PYQ • Southern IT Hub',
+            prompt: 'Identify this leading Software Technology Park hub in southern India.',
+          },
+          {
+            style: 'PYQ • Plateau Clue',
+            prompt: 'Pinpoint this prominent IT & Software Technology Park hub east of Kudremukh.',
+          },
+        ],
+        hint: 'On the southern Deccan plateau, east of Kudremukh.',
+        explanation: 'Answer: Bengaluru. Bengaluru is one of India’s foremost Software Technology Park hubs.',
+      },
+      {
+        id: 'stp-chennai',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Chennai Software Technology Park',
+        region: 'Tamil Nadu',
+        lat: 13.0827,
+        lon: 80.2707,
+        type: 'Software Tech Park',
+        prompt: 'Locate this major coastal Software Technology Park hub on the Coromandel coast.',
+        questions: [
+          {
+            style: 'PYQ • East Coast Tech Park',
+            prompt: 'Locate and label this Software Technology Park on the southeastern coast.',
+          },
+          {
+            style: 'PYQ • Bay of Bengal Clue',
+            prompt: 'Identify this major coastal Software Technology Park north of Kalpakkam.',
+          },
+          {
+            style: 'PYQ • IT Hub Clue',
+            prompt: 'Pinpoint this Software Technology Park hub on the Coromandel coast.',
+          },
+        ],
+        hint: 'On the Bay of Bengal coast, north of Kalpakkam.',
+        explanation: 'Answer: Chennai. Chennai is a major Software Technology Park hub on the east coast.',
+      },
+      {
+        id: 'stp-tvm',
+        chapter: 'Geography • Ch-6',
+        category: 'Manufacturing Industries',
+        topic: 'Software Technology Parks',
+        name: 'Thiruvananthapuram Software Technology Park',
+        region: 'Kerala',
+        lat: 8.5241,
+        lon: 76.9366,
+        type: 'Software Tech Park',
+        prompt: 'Locate this southern Software Technology Park city near the southwestern tip of mainland India.',
+        questions: [
+          {
+            style: 'PYQ • Southernmost Tech Park',
+            prompt: 'Locate and label this Software Technology Park in southern India.',
+          },
+          {
+            style: 'PYQ • Malabar Clue',
+            prompt: 'Identify this Software Technology Park near the southwestern tip of mainland India.',
+          },
+          {
+            style: 'PYQ • IT Hub Clue',
+            prompt: 'Pinpoint this southern Software Technology Park along the southwestern coast.',
+          },
+        ],
+        hint: 'On the Malabar coast near the southern tip of the peninsula.',
+        explanation: 'Answer: Thiruvananthapuram. Thiruvananthapuram hosts a major Software Technology Park in southern India.',
+      },
+
+      // ================= GEOGRAPHY: CH-7 LIFELINES OF NATIONAL ECONOMY =================
+      // Major Sea Ports
+      {
+        id: 'port-kandla',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Kandla (Deen Dayal Port)',
+        region: 'Gujarat',
+        lat: 23.0333,
+        lon: 70.2167,
+        type: 'Major Sea Port',
+        prompt: 'Identify this tidal major seaport in the Gulf of Kachchh, developed after Independence to handle trade from western/northern India.',
+        questions: [
+          {
+            style: 'PYQ • Tidal Seaport',
+            prompt: 'Identify this tidal port developed after Independence to ease trade volume on western ports.',
+          },
+          {
+            style: 'PYQ • Gulf Clue',
+            prompt: 'Locate and label this major seaport in the Gulf of Kachchh.',
+          },
+          {
+            style: 'PYQ • Port Clue',
+            prompt: 'Pinpoint this major seaport on the Gulf of Kachchh coast.',
+          },
+        ],
+        hint: 'On the Gulf of Kachchh coast in western India.',
+        explanation: 'Answer: Kandla (Deen Dayal Port). Kandla (renamed Deen Dayal Port) is a major tidal seaport.',
+      },
+      {
+        id: 'port-mumbai',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Mumbai Port',
+        region: 'Maharashtra',
+        lat: 18.9400,
+        lon: 72.8400,
+        type: 'Major Sea Port',
+        prompt: 'Identify this large natural harbour seaport on India’s central-western coast.',
+        questions: [
+          {
+            style: 'PYQ • Major Sea Port',
+            prompt: 'Locate and label this major seaport on the central-western coast.',
+          },
+          {
+            style: 'PYQ • Natural Harbour',
+            prompt: 'Identify this large seaport on the Arabian Sea coast.',
+          },
+          {
+            style: 'PYQ • Maritime Clue',
+            prompt: 'Pinpoint this major western seaport near Mumbai High.',
+          },
+        ],
+        hint: 'Situated on the Arabian Sea coast near Mumbai High.',
+        explanation: 'Answer: Mumbai Port. Mumbai Port is a major natural harbour on India’s west coast.',
+      },
+      {
+        id: 'port-marmagao',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Marmagao Port',
+        region: 'Goa',
+        lat: 15.4100,
+        lon: 73.7900,
+        type: 'Major Sea Port',
+        prompt: 'Identify this premier iron-ore exporting seaport located at the mouth of a river estuary on the Konkan/west coast.',
+        questions: [
+          {
+            style: 'PYQ • Iron Ore Port',
+            prompt: 'Identify this premier iron ore exporting port located at the entrance of a lagoon/estuary on the west coast.',
+          },
+          {
+            style: 'PYQ • Export Clue',
+            prompt: 'Locate and label this major seaport on the western coast known for iron ore exports.',
+          },
+          {
+            style: 'PYQ • Coast Clue',
+            prompt: 'Pinpoint this major seaport on the Arabian Sea coast.',
+          },
+        ],
+        hint: 'On the Arabian Sea coast, accounting for a large share of iron ore exports.',
+        explanation: 'Answer: Marmagao Port. Marmagao Port is a major seaport known for iron ore exports.',
+      },
+      {
+        id: 'port-new-mangalore',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'New Mangalore Port',
+        region: 'Karnataka',
+        lat: 12.9260,
+        lon: 74.8160,
+        type: 'Major Sea Port',
+        prompt: 'Identify this major seaport on the southwestern coast used for exporting Kudremukh iron ore concentrates.',
+        questions: [
+          {
+            style: 'PYQ • Kudremukh Export',
+            prompt: 'Identify this major seaport on the southwestern coast catering to iron ore exports.',
+          },
+          {
+            style: 'PYQ • South-West Port',
+            prompt: 'Locate and label this major seaport on the Arabian Sea coast west of Kudremukh.',
+          },
+          {
+            style: 'PYQ • Coastal Clue',
+            prompt: 'Pinpoint this major seaport on India’s southwestern coast.',
+          },
+        ],
+        hint: 'On the Arabian Sea coast west of Kudremukh.',
+        explanation: 'Answer: New Mangalore Port. New Mangalore Port is a major seaport on the southwestern coast.',
+      },
+      {
+        id: 'port-kochi',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Kochi Port',
+        region: 'Kerala',
+        lat: 9.9670,
+        lon: 76.2670,
+        type: 'Major Sea Port',
+        prompt: 'Identify this major natural harbour seaport on the Malabar coast situated near the entrance of a lagoon/backwaters.',
+        questions: [
+          {
+            style: 'PYQ • Lagoon Seaport',
+            prompt: 'Identify this major seaport located at the entrance of a lagoon on the southwestern coast.',
+          },
+          {
+            style: 'PYQ • Malabar Port',
+            prompt: 'Locate and label this major seaport on the Malabar coast.',
+          },
+          {
+            style: 'PYQ • Harbour Clue',
+            prompt: 'Pinpoint this natural harbour seaport on the Arabian Sea coast in southern-western India.',
+          },
+        ],
+        hint: 'On the Arabian Sea coast in southern-western India.',
+        explanation: 'Answer: Kochi. Kochi is a major natural harbour seaport on the Malabar coast.',
+      },
+      {
+        id: 'port-tuticorin',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Tuticorin (V.O. Chidambaranar) Port',
+        region: 'Tamil Nadu',
+        lat: 8.7642,
+        lon: 78.1348,
+        type: 'Major Sea Port',
+        prompt: 'Identify this major seaport at the southeastern tip of the peninsula on the Gulf of Mannar.',
+        questions: [
+          {
+            style: 'PYQ • Extreme South-East',
+            prompt: 'Locate and label this major seaport in the far southeastern tip of mainland India.',
+          },
+          {
+            style: 'PYQ • Gulf of Mannar',
+            prompt: 'Identify this major seaport near the Gulf of Mannar.',
+          },
+          {
+            style: 'PYQ • Port Clue',
+            prompt: 'Pinpoint this major seaport in southeastern India.',
+          },
+        ],
+        hint: 'Near the Gulf of Mannar in the far southeast.',
+        explanation: 'Answer: Tuticorin. Tuticorin is a major seaport in southeastern India.',
+      },
+      {
+        id: 'port-chennai',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Chennai Port',
+        region: 'Tamil Nadu',
+        lat: 13.0827,
+        lon: 80.2950,
+        type: 'Major Sea Port',
+        prompt: 'Identify one of India’s oldest artificial seaports, located on the Bay of Bengal coast.',
+        questions: [
+          {
+            style: 'PYQ • Artificial Port',
+            prompt: 'Identify one of the oldest artificial ports in India.',
+          },
+          {
+            style: 'PYQ • Coromandel Port',
+            prompt: 'Locate and label this major seaport on the Bay of Bengal coast.',
+          },
+          {
+            style: 'PYQ • East Coast Port',
+            prompt: 'Pinpoint this historic seaport on the southeastern coast.',
+          },
+        ],
+        hint: 'On the Coromandel coast at Chennai.',
+        explanation: 'Answer: Chennai Port. Chennai Port is one of the oldest artificial ports in India.',
+      },
+      {
+        id: 'port-visakhapatnam',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Visakhapatnam Port',
+        region: 'Andhra Pradesh',
+        lat: 17.6868,
+        lon: 83.2185,
+        type: 'Major Sea Port',
+        prompt: 'Identify this major landlocked and well-protected seaport on the eastern coast, key for exporting Bailadila iron ore.',
+        questions: [
+          {
+            style: 'PYQ • Deep Landlocked Port',
+            prompt: 'Identify the deepest landlocked and well-protected port on the eastern coast.',
+          },
+          {
+            style: 'PYQ • Bailadila Export',
+            prompt: 'Locate and label this major east coast seaport used for exporting iron ore.',
+          },
+          {
+            style: 'PYQ • Bay of Bengal Port',
+            prompt: 'Pinpoint this major seaport on the Bay of Bengal coast.',
+          },
+        ],
+        hint: 'On the Bay of Bengal coast southeast of the Bailadila range.',
+        explanation: 'Answer: Visakhapatnam. Visakhapatnam is a major deep, landlocked seaport on the east coast.',
+      },
+      {
+        id: 'port-paradip',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Paradip Port',
+        region: 'Odisha',
+        lat: 20.2640,
+        lon: 86.6090,
+        type: 'Major Sea Port',
+        prompt: 'Identify this major seaport on the eastern coast specializing in the export of iron ore.',
+        questions: [
+          {
+            style: 'PYQ • East Coast Ore Port',
+            prompt: 'Identify this major seaport on the eastern coast which specialises in the export of iron ore.',
+          },
+          {
+            style: 'PYQ • Mahanadi Delta Port',
+            prompt: 'Locate and label this major seaport on the Bay of Bengal coast near the Mahanadi delta.',
+          },
+          {
+            style: 'PYQ • Port Clue',
+            prompt: 'Pinpoint this major seaport on India’s eastern coast.',
+          },
+        ],
+        hint: 'On the Bay of Bengal coast in eastern India, near the Mahanadi delta.',
+        explanation: 'Answer: Paradip Port. Paradip Port is a major seaport noted for iron ore export.',
+      },
+      {
+        id: 'port-haldia',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'Major Sea Ports',
+        name: 'Haldia Port',
+        region: 'West Bengal',
+        lat: 22.0667,
+        lon: 88.0698,
+        type: 'Major Sea Port',
+        prompt: 'Identify this major riverine/estuarine seaport in eastern India developed to relieve pressure on Kolkata port.',
+        questions: [
+          {
+            style: 'PYQ • Subsidiary Port',
+            prompt: 'Identify this major seaport developed to relieve growing pressure on the Kolkata port.',
+          },
+          {
+            style: 'PYQ • Hooghly Estuary',
+            prompt: 'Locate and label this major seaport near the Hooghly estuary.',
+          },
+          {
+            style: 'PYQ • Eastern Port Clue',
+            prompt: 'Pinpoint this major seaport in eastern India southwest of Kolkata.',
+          },
+        ],
+        hint: 'Near the Hooghly estuary, southwest of Kolkata.',
+        explanation: 'Answer: Haldia. Haldia serves as a major port relieving congestion at Kolkata.',
+      },
+
+      // International Airports
+      {
+        id: 'air-amritsar',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'International Airports',
+        name: 'Raja Sansi (Sri Guru Ram Das Jee) International Airport',
+        region: 'Amritsar, Punjab',
+        lat: 31.7096,
+        lon: 74.7973,
+        type: 'International Airport',
+        prompt: 'Pinpoint the international airport named after Sri Guru Ram Das Jee (also known as Raja Sansi) in northwestern India.',
+        questions: [
+          {
+            style: 'PYQ • International Airport',
+            prompt: 'Locate and label the Sri Guru Ram Das Jee (Raja Sansi) International Airport.',
+          },
+          {
+            style: 'PYQ • North-West Airport',
+            prompt: 'Identify the international airport located in northwestern India between the Ravi and Beas rivers.',
+          },
+          {
+            style: 'PYQ • Aviation Clue',
+            prompt: 'Pinpoint the international airport serving Amritsar.',
+          },
+        ],
+        hint: 'Located at Amritsar in the northwestern plains.',
+        explanation: 'Answer: Raja Sansi (Sri Guru Ram Das Jee) International Airport. Sri Guru Ram Das Jee (Raja Sansi) International Airport is located at Amritsar.',
+      },
+      {
+        id: 'air-delhi',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'International Airports',
+        name: 'Indira Gandhi International Airport',
+        region: 'Delhi',
+        lat: 28.5562,
+        lon: 77.1000,
+        type: 'International Airport',
+        prompt: 'Pinpoint the Indira Gandhi International Airport in northern India.',
+        questions: [
+          {
+            style: 'PYQ • International Airport',
+            prompt: 'Locate and label the Indira Gandhi International Airport.',
+          },
+          {
+            style: 'PYQ • Northern Hub',
+            prompt: 'Identify the international airport located in northern India’s capital territory.',
+          },
+          {
+            style: 'PYQ • Aviation Clue',
+            prompt: 'Pinpoint the Indira Gandhi International Airport in the upper Ganga/Yamuna plain.',
+          },
+        ],
+        hint: 'Located in the National Capital Territory.',
+        explanation: 'Answer: Indira Gandhi International Airport. Indira Gandhi International Airport is situated in Delhi.',
+      },
+      {
+        id: 'air-mumbai',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'International Airports',
+        name: 'Chhatrapati Shivaji Maharaj International Airport',
+        region: 'Mumbai, Maharashtra',
+        lat: 19.0896,
+        lon: 72.8656,
+        type: 'International Airport',
+        prompt: 'Pinpoint the Chhatrapati Shivaji Maharaj International Airport on India’s western coast.',
+        questions: [
+          {
+            style: 'PYQ • International Airport',
+            prompt: 'Locate and label the Chhatrapati Shivaji Maharaj International Airport.',
+          },
+          {
+            style: 'PYQ • West Coast Airport',
+            prompt: 'Identify the international airport located on the Konkan coast in western India.',
+          },
+          {
+            style: 'PYQ • Aviation Clue',
+            prompt: 'Pinpoint the Chhatrapati Shivaji Maharaj International Airport on the Arabian Sea coast.',
+          },
+        ],
+        hint: 'Located in Mumbai on the Konkan coast.',
+        explanation: 'Answer: Chhatrapati Shivaji Maharaj International Airport. Chhatrapati Shivaji Maharaj International Airport is located in Mumbai.',
+      },
+      {
+        id: 'air-chennai',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'International Airports',
+        name: 'Meenambakkam International Airport',
+        region: 'Chennai, Tamil Nadu',
+        lat: 12.9941,
+        lon: 80.1709,
+        type: 'International Airport',
+        prompt: 'Pinpoint the Meenambakkam International Airport on India’s southeastern coast.',
+        questions: [
+          {
+            style: 'PYQ • International Airport',
+            prompt: 'Locate and label the Meenambakkam International Airport.',
+          },
+          {
+            style: 'PYQ • Coromandel Airport',
+            prompt: 'Identify the international airport on the southeastern coast.',
+          },
+          {
+            style: 'PYQ • Aviation Clue',
+            prompt: 'Pinpoint the Meenambakkam International Airport near the Bay of Bengal.',
+          },
+        ],
+        hint: 'Located in Chennai on the Coromandel coast.',
+        explanation: 'Answer: Meenambakkam International Airport. Meenambakkam International Airport serves Chennai.',
+      },
+      {
+        id: 'air-kolkata',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'International Airports',
+        name: 'Netaji Subhash Chandra Bose International Airport',
+        region: 'Kolkata, West Bengal',
+        lat: 22.6547,
+        lon: 88.4467,
+        type: 'International Airport',
+        prompt: 'Pinpoint the Netaji Subhash Chandra Bose International Airport in eastern India.',
+        questions: [
+          {
+            style: 'PYQ • International Airport',
+            prompt: 'Locate and label the Netaji Subhash Chandra Bose International Airport.',
+          },
+          {
+            style: 'PYQ • Eastern Airport',
+            prompt: 'Identify the international airport in eastern India near the Hooghly basin.',
+          },
+          {
+            style: 'PYQ • Aviation Clue',
+            prompt: 'Pinpoint the Netaji Subhash Chandra Bose International Airport in eastern India.',
+          },
+        ],
+        hint: 'Located in Kolkata near the Hooghly basin.',
+        explanation: 'Answer: Netaji Subhash Chandra Bose International Airport. Netaji Subhash Chandra Bose International Airport is located in Kolkata.',
+      },
+      {
+        id: 'air-hyderabad',
+        chapter: 'Geography • Ch-7',
+        category: 'Lifelines (Ports & Airports)',
+        topic: 'International Airports',
+        name: 'Rajiv Gandhi International Airport',
+        region: 'Hyderabad, Telangana',
+        lat: 17.2403,
+        lon: 78.4294,
+        type: 'International Airport',
+        prompt: 'Pinpoint the Rajiv Gandhi International Airport on the Deccan plateau.',
+        questions: [
+          {
+            style: 'PYQ • International Airport',
+            prompt: 'Locate and label the Rajiv Gandhi International Airport.',
+          },
+          {
+            style: 'PYQ • Deccan Airport',
+            prompt: 'Identify the international airport located on the Deccan plateau.',
+          },
+          {
+            style: 'PYQ • Aviation Clue',
+            prompt: 'Pinpoint the Rajiv Gandhi International Airport in central-southern India.',
+          },
+        ],
+        hint: 'Located in Hyderabad on the Deccan plateau.',
+        explanation: 'Answer: Rajiv Gandhi International Airport. Rajiv Gandhi International Airport is located in Hyderabad.',
+      },
+
+      // ================= GEOGRAPHY: CH-1 SOILS & CH-4 AGRICULTURE (FROM PDF) =================
+      {
+        id: 'soil-alluvial-up',
+        chapter: 'Geography • Ch-1',
+        category: 'Soils & Crops',
+        topic: 'Major Soil Types',
+        name: 'Alluvial Soil Belt (Ganga Plains)',
+        region: 'Uttar Pradesh',
+        lat: 26.8500,
+        lon: 80.9500,
+        type: 'Soil Belt',
+        prompt: 'Drop a pin inside the fertile Alluvial soil zone of the central Ganga–Yamuna plains, ideal for wheat, paddy, and sugarcane.',
+        questions: [
+          {
+            style: 'PYQ • Major Soil Type',
+            prompt: 'Identify the major soil type of the fertile northern plains deposited by Himalayan river systems.',
+          },
+          {
+            style: 'PYQ • Soil & Crops',
+            prompt: 'Pinpoint a zone of Alluvial soil in the central Ganga–Yamuna plains where wheat, paddy, and sugarcane thrive.',
+          },
+          {
+            style: 'PYQ • Soil Distribution',
+            prompt: 'Drop a pin inside the Alluvial soil belt of the northern river plains.',
+          },
+        ],
+        hint: 'In the fertile northern river plains between Delhi and Bihar.',
+        explanation: 'Answer: Alluvial Soil (Northern Plains). Alluvial soil covers the northern plains, formed by alluvial deposits of the Indus, Ganga, and Brahmaputra.',
+      },
+      {
+        id: 'soil-black-mh',
+        chapter: 'Geography • Ch-1',
+        category: 'Soils & Crops',
+        topic: 'Major Soil Types',
+        name: 'Black (Regur) Soil Belt (Deccan Trap)',
+        region: 'Maharashtra',
+        lat: 19.7500,
+        lon: 75.7000,
+        type: 'Soil Belt',
+        prompt: 'Drop a pin in the Black ("regur") soil region of the Deccan trap, well-suited for cotton cultivation.',
+        questions: [
+          {
+            style: 'PYQ • Regur Soil',
+            prompt: 'Identify the soil type of the Deccan trap region ideal for growing cotton.',
+          },
+          {
+            style: 'PYQ • Volcanic Soil',
+            prompt: 'Pinpoint the Black soil (regur) belt covering much of the Deccan trap.',
+          },
+          {
+            style: 'PYQ • Soil Clue',
+            prompt: 'Drop a pin in the Black soil region inland from the western coast on the Deccan trap.',
+          },
+        ],
+        hint: 'In the volcanic Deccan trap interior inland from Mumbai.',
+        explanation: 'Answer: Black Soil / Regur Soil (Deccan Trap). Black soil (regur soil) covers much of the Deccan trap and is well-suited for growing cotton.',
+      },
+      {
+        id: 'soil-red-yellow-tn',
+        chapter: 'Geography • Ch-1',
+        category: 'Soils & Crops',
+        topic: 'Major Soil Types',
+        name: 'Red & Yellow Soil Zone (Southern Peninsula)',
+        region: 'Tamil Nadu',
+        lat: 11.1271,
+        lon: 78.6569,
+        type: 'Soil Belt',
+        prompt: 'Drop a pin in the Red and Yellow soil region of the southern peninsula (crystalline igneous rocks with low rainfall).',
+        questions: [
+          {
+            style: 'PYQ • Red & Yellow Soil',
+            prompt: 'Identify the soil type developed on crystalline igneous rocks in areas of low rainfall in the southern peninsula.',
+          },
+          {
+            style: 'PYQ • Soil Clue',
+            prompt: 'Pinpoint the Red and Yellow soil belt in the southern part of the peninsula.',
+          },
+          {
+            style: 'PYQ • Soil Distribution',
+            prompt: 'Drop a pin in the Red and Yellow soil zone of southern India.',
+          },
+        ],
+        hint: 'In the southern interior south of the Krishna/Tungabhadra basin.',
+        explanation: 'Answer: Red and Yellow Soil (Southern Peninsula). Red and yellow soils develop on crystalline igneous rocks in areas of low rainfall across parts of southern and eastern India.',
+      },
+      {
+        id: 'soil-arid-rj',
+        chapter: 'Geography • Ch-1',
+        category: 'Soils & Crops',
+        topic: 'Major Soil Types',
+        name: 'Arid / Desert Soil Belt (Thar Belt)',
+        region: 'Rajasthan',
+        lat: 27.0238,
+        lon: 71.5000,
+        type: 'Soil Belt',
+        prompt: 'Drop a pin in the sandy, saline Arid (Desert) soil region of western India where high temperatures increase evaporation.',
+        questions: [
+          {
+            style: 'PYQ • Arid Soil',
+            prompt: 'Identify the sandy and saline soil type found in the dry western belt.',
+          },
+          {
+            style: 'PYQ • Climate & Soil',
+            prompt: 'Pinpoint the Arid soil zone characterized by high temperatures, faster evaporation, and lack of humus and moisture.',
+          },
+          {
+            style: 'PYQ • Western Belt',
+            prompt: 'Drop a pin in the Arid / Desert soil region west of the Aravalli range.',
+          },
+        ],
+        hint: 'In the dry desert belt west of the Aravalli range.',
+        explanation: 'Answer: Arid / Desert Soil. Arid soils are sandy in texture and saline in nature, found prominently in the dry western desert belt.',
+      },
+      {
+        id: 'soil-forest-uk',
+        chapter: 'Geography • Ch-1',
+        category: 'Soils & Crops',
+        topic: 'Major Soil Types',
+        name: 'Forest & Mountainous Soil (Central Himalayas)',
+        region: 'Uttarakhand',
+        lat: 30.1500,
+        lon: 79.2000,
+        type: 'Soil Belt',
+        prompt: 'Drop a pin in the Forest and Mountainous soil zone of the central Himalayan region.',
+        questions: [
+          {
+            style: 'PYQ • Forest & Mountain',
+            prompt: 'Identify the soil type found in hilly and mountainous regions where rain forests occur.',
+          },
+          {
+            style: 'PYQ • Himalayan Soil',
+            prompt: 'Pinpoint the Forest and Mountainous soil zone in the central Himalayan region.',
+          },
+          {
+            style: 'PYQ • Soil Clue',
+            prompt: 'Drop a pin in the Forest and Mountainous soil region north of the upper Ganga plains.',
+          },
+        ],
+        hint: 'In the hilly/mountainous terrain north of the upper Ganga plains.',
+        explanation: 'Answer: Forest and Mountainous Soil. Forest and mountainous soils occur in hilly and mountainous areas where sufficient rain forests are available.',
+      },
+      {
+        id: 'crop-wheat-up',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Wheat Producing Belt (Ganga–Sutlej Plains)',
+        region: 'Uttar Pradesh',
+        lat: 27.5000,
+        lon: 79.8000,
+        type: 'Crop Belt',
+        prompt: 'Pinpoint a core area of the Ganga–Sutlej plains that forms a major wheat-producing belt requiring cool growing seasons and bright sunshine at ripening.',
+        questions: [
+          {
+            style: 'PYQ • Major Wheat Belt',
+            prompt: 'Identify a major wheat-producing region in the Ganga–Sutlej plains.',
+          },
+          {
+            style: 'PYQ • Rabi Crop Clue',
+            prompt: 'Pinpoint a major producer of wheat requiring a cool growing season and bright sunshine at ripening.',
+          },
+          {
+            style: 'PYQ • Crop Distribution',
+            prompt: 'Drop a pin in the major wheat-producing belt of the northern plains.',
+          },
+        ],
+        hint: 'In the northern river plains between the Yamuna and middle Ganga.',
+        explanation: 'Answer: Major Wheat Producing Belt (Ganga–Sutlej Plains). The Ganga–Sutlej plains in north-central India are a major wheat-producing belt.',
+      },
+      {
+        id: 'crop-rubber-kl',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Rubber Producing Region (Southwestern Coast)',
+        region: 'Kerala',
+        lat: 10.2000,
+        lon: 76.5500,
+        type: 'Crop Region',
+        prompt: 'Pinpoint India’s leading producer of natural rubber, which requires a moist and humid climate with rainfall over 200 cm.',
+        questions: [
+          {
+            style: 'PYQ • Leading Rubber Producer',
+            prompt: 'Identify the leading producer of rubber in India.',
+          },
+          {
+            style: 'PYQ • Equatorial Crop',
+            prompt: 'Pinpoint the leading rubber-producing region requiring a moist, humid climate with rainfall above 200 cm.',
+          },
+          {
+            style: 'PYQ • Crop Clue',
+            prompt: 'Drop a pin on India’s largest rubber-producing region in the humid southwest.',
+          },
+        ],
+        hint: 'In the humid southwestern belt south of New Mangalore.',
+        explanation: 'Answer: Major Rubber Producing Region (Southwestern Coast). The southwestern region is the largest producer of rubber in India, favoured by humid conditions and heavy rainfall.',
+      },
+      {
+        id: 'crop-sugarcane-up',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Sugarcane Producing Region (North-Central Plains)',
+        region: 'Uttar Pradesh',
+        lat: 28.2000,
+        lon: 79.0000,
+        type: 'Crop Region',
+        prompt: 'Pinpoint India’s leading sugarcane-producing region (second globally after Brazil), thriving in tropical and subtropical climates.',
+        questions: [
+          {
+            style: 'PYQ • Leading Sugarcane',
+            prompt: 'Identify the largest producer of sugarcane in India.',
+          },
+          {
+            style: 'PYQ • Tropical/Subtropical',
+            prompt: 'Pinpoint India’s top sugarcane-producing region in the fertile northern plains.',
+          },
+          {
+            style: 'PYQ • Crop Clue',
+            prompt: 'Drop a pin on India’s leading sugarcane-producing region.',
+          },
+        ],
+        hint: 'In the fertile upper/middle Ganga plains.',
+        explanation: 'Answer: Major Sugarcane Producing Region (North-Central Plains). The north-central plains are the largest producer of sugarcane in India.',
+      },
+      {
+        id: 'crop-tea-assam',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Tea Producing Region (Brahmaputra Valley)',
+        region: 'Assam',
+        lat: 26.7500,
+        lon: 93.8000,
+        type: 'Crop Region',
+        prompt: 'Pinpoint India’s largest tea-producing region, known for well-drained fertile hill slopes and frequent showers evenly distributed through the year.',
+        questions: [
+          {
+            style: 'PYQ • Leading Tea Producer',
+            prompt: 'Identify the largest producer of tea in India.',
+          },
+          {
+            style: 'PYQ • Plantation Crop',
+            prompt: 'Pinpoint India’s top tea-producing region in the Brahmaputra valley.',
+          },
+          {
+            style: 'PYQ • Beverage Crop',
+            prompt: 'Drop a pin on India’s largest tea-producing belt in northeastern India.',
+          },
+        ],
+        hint: 'In the Brahmaputra valley belt of northeastern India.',
+        explanation: 'Answer: Major Tea Producing Region (Brahmaputra Valley). The Brahmaputra valley region is the leading producer of tea in India.',
+      },
+      {
+        id: 'crop-coffee-ka',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Coffee Producing Region (Baba Budan Hills)',
+        region: 'Karnataka',
+        lat: 13.3500,
+        lon: 75.7500,
+        type: 'Crop Region',
+        prompt: 'Pinpoint India’s largest producer of coffee, especially concentrated around the Baba Budan hills.',
+        questions: [
+          {
+            style: 'PYQ • Leading Coffee Producer',
+            prompt: 'Identify the largest producer of coffee in India.',
+          },
+          {
+            style: 'PYQ • Baba Budan Hills',
+            prompt: 'Pinpoint India’s top coffee-producing region associated with the Baba Budan hills.',
+          },
+          {
+            style: 'PYQ • Beverage Crop',
+            prompt: 'Drop a pin on India’s largest coffee-producing region in the southern Western Ghats.',
+          },
+        ],
+        hint: 'In the hilly Western Ghats belt between Kudremukh and Bellary.',
+        explanation: 'Answer: Major Coffee Producing Region (Baba Budan Hills). The Baba Budan hills region leads India in coffee production.',
+      },
+      {
+        id: 'crop-cotton-mh',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Cotton Producing Belt (Deccan Black Soil)',
+        region: 'Maharashtra',
+        lat: 20.5000,
+        lon: 76.5000,
+        type: 'Crop Region',
+        prompt: 'Pinpoint a leading cotton-producing region where black cotton soil, high temperature, and light rainfall favour kharif cotton.',
+        questions: [
+          {
+            style: 'PYQ • Major Cotton Belt',
+            prompt: 'Identify a leading cotton-producing region in the black soil belt.',
+          },
+          {
+            style: 'PYQ • Fibre Crop Clue',
+            prompt: 'Pinpoint a major cotton-producing region on the Deccan trap where high temperature and light rainfall suit cotton.',
+          },
+          {
+            style: 'PYQ • Crop Clue',
+            prompt: 'Drop a pin in a leading cotton-producing belt of peninsular India.',
+          },
+        ],
+        hint: 'In the cotton-growing Deccan interior between Pune and Nagpur.',
+        explanation: 'Answer: Major Cotton Producing Belt (Deccan Black Soil). The Deccan black-soil belt is a major cotton-producing region due to its soil and climate.',
+      },
+      {
+        id: 'crop-jute-wb',
+        chapter: 'Geography • Ch-4',
+        category: 'Soils & Crops',
+        topic: 'Major Crops',
+        name: 'Major Jute Producing Belt (Hooghly Delta)',
+        region: 'West Bengal',
+        lat: 22.9000,
+        lon: 88.4500,
+        type: 'Crop Region',
+        prompt: 'Pinpoint India’s leading producer of jute ("golden fibre"), grown on well-drained floodplains where soils are renewed every year.',
+        questions: [
+          {
+            style: 'PYQ • Golden Fibre',
+            prompt: 'Identify the largest producer of jute ("golden fibre") in India.',
+          },
+          {
+            style: 'PYQ • Floodplain Clue',
+            prompt: 'Pinpoint India’s leading jute-producing region in the eastern deltaic plains.',
+          },
+          {
+            style: 'PYQ • Crop Clue',
+            prompt: 'Drop a pin on India’s top jute-producing belt.',
+          },
+        ],
+        hint: 'In the Hooghly / Gangetic delta belt of eastern India.',
+        explanation: 'Answer: Major Jute Producing Belt (Hooghly Delta). The Hooghly / Gangetic delta belt is the largest producer of jute in India.',
+      },
+    ];
+
+    // Chapter filter definitions
+    const CHAPTER_FILTERS = [
+      { id: 'ALL', label: 'All Chapters' },
+      { id: 'History (Nationalism in India)', label: 'History Ch-2' },
+      { id: 'Water Resources (Dams)', label: 'Dams Ch-3' },
+      { id: 'Minerals & Energy', label: 'Minerals & Power Ch-5' },
+      { id: 'Manufacturing Industries', label: 'Industries Ch-6' },
+      { id: 'Lifelines (Ports & Airports)', label: 'Ports & Airports Ch-7' },
+      { id: 'Soils & Crops', label: 'Soils & Crops Ch-1 & 4' },
+    ];
+
+    // Persistent storage keys
+    const STORAGE_KEY = 'pinpoint_map_quest_v1';
+
+    // Game State
+    const state = {
+      selectedCategory: 'ALL',
+      mode: 'precision', // 'precision' | 'sprint'
+      repairModeActive: false,
+      showGrid: false,
+      autoRush: true,
+      autoAdvanceTimer: null,
+      currentQuestion: null,
+      questionNumber: 0,
+      answeredCurrent: false,
+      hintUsed: false,
+      score: 0,
+      streak: 0,
+      bestStreak: 0,
+      sprintTimeLeft: 90,
+      sprintTimerId: null,
+      sprintAnsweredCount: 0,
+      sprintBestStreak: 0,
+      repairQueue: [], // Array of item IDs to retry in Repair Puzzle
+      masteredIds: [], // Array of item IDs answered with <= 120 km
+      recentIds: [],
+    };
+
+    /**
+     * Load saved progress from localStorage safely.
+     */
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.bestStreak === 'number') state.bestStreak = parsed.bestStreak;
+        if (Array.isArray(parsed.repairQueue)) state.repairQueue = parsed.repairQueue;
+        if (Array.isArray(parsed.masteredIds)) state.masteredIds = parsed.masteredIds;
+      } catch (err) {
+        console.warn('Could not load saved state:', err);
+      }
+    }
+
+    /**
+     * Save progress to localStorage safely.
+     */
+    function saveProgress() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            bestStreak: state.bestStreak,
+            repairQueue: state.repairQueue,
+            masteredIds: state.masteredIds,
+          })
+        );
+      } catch (err) {
+        console.warn('Could not save state:', err);
+      }
+    }
+
+    /**
+     * Show non-blocking toast message.
+     */
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 2600);
+    }
+
+    /**
+     * Compute streak multiplier (1.0x up to 2.5x).
+     */
+    function getMultiplier() {
+      return Math.min(2.5, 1 + state.streak * 0.25);
+    }
+
+    /**
+     * Update HUD counters.
+     */
+    function updateHud() {
+      document.getElementById('hud-score').textContent = state.score.toLocaleString();
+      document.getElementById('hud-streak').textContent = state.streak;
+      document.getElementById('hud-multiplier').textContent = `${getMultiplier().toFixed(2)}x`;
+      document.getElementById('hud-best').textContent = state.bestStreak;
+      document.getElementById('repair-count-badge').textContent = state.repairQueue.length;
+      document.getElementById('mastery-badge').textContent = `${state.masteredIds.length}/${MAP_ITEMS.length}`;
+
+      const streakPill = document.getElementById('streak-pill');
+      if (state.streak >= 3) {
+        streakPill.classList.add('border-amber-400/60', 'bg-amber-950/30');
+      } else {
+        streakPill.classList.remove('border-amber-400/60', 'bg-amber-950/30');
+      }
+    }
+
+    /**
+     * Render chapter filter buttons.
+     */
+    function renderChapterFilters() {
+      const container = document.getElementById('chapter-filters');
+      container.innerHTML = '';
+
+      CHAPTER_FILTERS.forEach((filter) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = !state.repairModeActive && state.selectedCategory === filter.id;
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition border ${
+          isActive
+            ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
+            : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border-slate-800'
+        }`;
+        btn.textContent = filter.label;
+        btn.addEventListener('click', () => {
+          state.repairModeActive = false;
+          state.selectedCategory = filter.id;
+          updateRepairButtonUI();
+          renderChapterFilters();
+          pickNextQuestion();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    /**
+     * Update Repair Mode button visual state.
+     */
+    function updateRepairButtonUI() {
+      const btn = document.getElementById('repair-mode-btn');
+      if (state.repairModeActive) {
+        btn.className =
+          'px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500 text-white border border-indigo-300 shadow-md transition flex items-center gap-1.5';
+      } else {
+        btn.className =
+          'px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-400/30 transition flex items-center gap-1.5';
+      }
+    }
+
+    /**
+     * Pick the next exam question based on Repair Puzzle queue or selected chapter.
+     */
+    function pickNextQuestion(specificItemId = null) {
+      clearTimeout(state.autoAdvanceTimer);
+      state.autoAdvanceTimer = null;
+      const popup = document.getElementById('verdict-popup');
+      if (popup) popup.classList.add('hidden');
+
+      state.answeredCurrent = false;
+      state.hintUsed = false;
+      state.questionNumber += 1;
+
+      clearMapMarkers();
+      document.getElementById('result-idle').classList.remove('hidden');
+      document.getElementById('result-revealed').classList.add('hidden');
+      document.getElementById('hint-box').classList.add('hidden');
+      document.getElementById('hint-box').textContent = '';
+      document.getElementById('hint-btn').disabled = false;
+      document.getElementById('hint-btn').classList.remove('opacity-40', 'cursor-not-allowed');
+      document.getElementById('map-instruction').textContent = 'Click anywhere on India to drop your pin';
+
+      let chosen = null;
+
+      if (specificItemId) {
+        chosen = MAP_ITEMS.find((item) => item.id === specificItemId) || null;
+      } else if (state.repairModeActive) {
+        if (state.repairQueue.length === 0) {
+          state.repairModeActive = false;
+          updateRepairButtonUI();
+          renderChapterFilters();
+          showToast('🎉 Repair Puzzle cleared! Back to normal exam questions.');
+        } else {
+          const nextId = state.repairQueue[0];
+          chosen = MAP_ITEMS.find((item) => item.id === nextId) || null;
+        }
+      }
+
+      if (!chosen) {
+        const pool =
+          state.selectedCategory === 'ALL'
+            ? MAP_ITEMS
+            : MAP_ITEMS.filter((item) => item.category === state.selectedCategory);
+
+        const freshPool = pool.filter((item) => !state.recentIds.includes(item.id));
+        const candidates = freshPool.length > 0 ? freshPool : pool;
+        chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      state.currentQuestion = chosen;
+      state.recentIds.push(chosen.id);
+      // Render Question Card with snappy Puzzle Rush slide animation
+      const qCard = document.getElementById('question-card');
+      qCard.classList.remove('question-slide');
+      void qCard.offsetWidth; // trigger reflow to replay animation
+      qCard.classList.add('question-slide');
+
+      document.getElementById('q-chapter-tag').textContent = state.repairModeActive
+        ? `🧩 Repair • ${chosen.chapter}`
+        : chosen.chapter;
+      const qVariants = Array.isArray(chosen.questions) && chosen.questions.length > 0
+        ? chosen.questions
+        : [{ style: 'Board Clue', prompt: chosen.prompt }];
+      const pickedVariant = qVariants[Math.floor(Math.random() * qVariants.length)];
+
+      document.getElementById('q-type-tag').textContent = `${chosen.topic} • ${pickedVariant.style}`;
+      document.getElementById('q-counter').textContent = `Q #${state.questionNumber}`;
+      document.getElementById('q-prompt').textContent = pickedVariant.prompt;
+    }
+
+    /**
+     * Clear pins and distance line from SVG map.
+     */
+    function clearMapMarkers() {
+      const markersGroup = document.getElementById('map-markers');
+      if (markersGroup) {
+        markersGroup.innerHTML = '';
+      }
+    }
+
+    /**
+     * Handle user click/tap on the India SVG map to drop a pin and score pinpoint accuracy.
+     */
+    function handleMapClick(evt) {
+      if (!mapLoaded || state.answeredCurrent || !state.currentQuestion) return;
+
+      const svg = document.getElementById('india-map');
+      const pt = svg.createSVGPoint();
+      pt.x = evt.clientX;
+      pt.y = evt.clientY;
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+
+      const coords = pt.matrixTransform(ctm.inverse());
+      const userGeo = svgToGeo(coords.x, coords.y);
+      const q = state.currentQuestion;
+      const targetPos = geoToSvg(q.lat, q.lon);
+      const distKm = haversineKm(userGeo.lat, userGeo.lon, q.lat, q.lon);
+
+      // Reliable state detection using SVG hit-testing (avoids D3 spherical winding-order bugs in GeoJSON)
+      const getStateName = (f) => {
+        if (!f || !f.properties) return '';
+        return String(
+          f.properties.st_nm ||
+          f.properties.ST_NM ||
+          f.properties.NAME_1 ||
+          f.properties.name ||
+          f.properties.state ||
+          f.id ||
+          ''
+        )
+          .toLowerCase()
+          .trim();
+      };
+
+      const findStateAtSvgPoint = (sx, sy) => {
+        const paths = document.querySelectorAll('#india-landmass path');
+        for (const path of paths) {
+          if (typeof path.isPointInFill === 'function') {
+            const p = svg.createSVGPoint();
+            p.x = sx;
+            p.y = sy;
+            if (path.isPointInFill(p)) {
+              return path.__data__ || null;
+            }
+          }
+        }
+        return null;
+      };
+
+      const clickedStateFeature =
+        (evt.target && evt.target.tagName === 'path' && evt.target.__data__) ||
+        findStateAtSvgPoint(coords.x, coords.y);
+      const targetStateFeature = findStateAtSvgPoint(targetPos.x, targetPos.y);
+
+      const userStateName = getStateName(clickedStateFeature);
+      const targetStateName = getStateName(targetStateFeature);
+
+      // Build list of valid states for dual-state CBSE border items (only when explicitly defined)
+      const validStateNames = Array.isArray(q.validStates)
+        ? q.validStates.map((s) => String(s).toLowerCase().trim())
+        : null;
+
+      // Only mark as MISS if both states are clearly detected AND they do not match
+      let isDifferentState = false;
+      if (clickedStateFeature && (targetStateFeature || validStateNames)) {
+        if (validStateNames && validStateNames.length > 0 && userStateName) {
+          const matchesDualState = validStateNames.some(
+            (v) => userStateName === v || userStateName.includes(v) || v.includes(userStateName)
+          );
+          isDifferentState = !matchesDualState;
+        } else if (userStateName && targetStateName) {
+          isDifferentState = userStateName !== targetStateName;
+        } else if (targetStateFeature) {
+          isDifferentState = clickedStateFeature !== targetStateFeature;
+        }
+      }
+
+      // State-only chapters: Ch-1 (Major Soil Types) & Ch-4 (Major Crops)
+      const isStateOnlyQuestion =
+        q.chapter === 'Geography • Ch-1' || q.chapter === 'Geography • Ch-4';
+
+      state.answeredCurrent = true;
+
+      // Render connector line, user pin (rose), and exact target pin (emerald)
+      const markers = d3.select('#map-markers');
+      markers.selectAll('*').remove();
+
+      markers
+        .append('line')
+        .attr('x1', coords.x)
+        .attr('y1', coords.y)
+        .attr('x2', targetPos.x)
+        .attr('y2', targetPos.y)
+        .attr('stroke', '#f8fafc')
+        .attr('stroke-opacity', 0.65)
+        .attr('stroke-width', 1.8)
+        .attr('stroke-dasharray', '5 5');
+
+      // Pulsing ring at exact location
+      markers
+        .append('circle')
+        .attr('cx', targetPos.x)
+        .attr('cy', targetPos.y)
+        .attr('r', 12)
+        .attr('fill', 'none')
+        .attr('stroke', '#34d399')
+        .attr('stroke-width', 2.5)
+        .attr('class', 'target-pulse');
+
+      // Bullseye shockwave ring for clear dramatic feedback
+      if (!isDifferentState && (isStateOnlyQuestion || distKm <= 120)) {
+        markers
+          .append('circle')
+          .attr('cx', targetPos.x)
+          .attr('cy', targetPos.y)
+          .attr('r', 14)
+          .attr('fill', 'none')
+          .attr('stroke', isStateOnlyQuestion || distKm <= 45 ? '#34d399' : '#38bdf8')
+          .attr('class', 'bullseye-shockwave');
+      }
+
+      // Exact target dot (larger & clearer)
+      markers
+        .append('circle')
+        .attr('cx', targetPos.x)
+        .attr('cy', targetPos.y)
+        .attr('r', 8.5)
+        .attr('fill', '#34d399')
+        .attr('stroke', '#022c22')
+        .attr('stroke-width', 2.5)
+        .attr('filter', 'url(#glow-emerald)')
+        .attr('class', 'pin-pop');
+
+      // User pin dot
+      markers
+        .append('circle')
+        .attr('cx', coords.x)
+        .attr('cy', coords.y)
+        .attr('r', 6.5)
+        .attr('fill', '#f43f5e')
+        .attr('stroke', '#fff1f2')
+        .attr('stroke-width', 2)
+        .attr('filter', 'url(#glow-rose)')
+        .attr('class', 'pin-pop');
+
+      // Score & Verdict Calculation
+      let basePoints = 0;
+      let verdict = '';
+      let badgeClasses = '';
+      let barColor = '';
+      let accuracyPct = 0;
+
+      if (isDifferentState) {
+        // Different state is always a MISS, even if very close to the border
+        basePoints = 0;
+        verdict = 'MISS';
+        badgeClasses = 'bg-rose-500/20 text-rose-300 border border-rose-400/40';
+        barColor = 'bg-rose-500';
+        accuracyPct = Math.max(8, Math.round(100 - distKm / 14));
+        state.streak = 0;
+      } else if (isStateOnlyQuestion || distKm <= 45) {
+        // State-only question (right state) OR pinpoint very, very close -> BULLSEYE!
+        basePoints = 100;
+        verdict = 'BULLSEYE!';
+        badgeClasses = 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        barColor = 'bg-emerald-400';
+        accuracyPct = 100;
+        state.streak += 1;
+      } else if (distKm <= 120) {
+        // Same state and close -> CLOSE CALL
+        basePoints = 70;
+        verdict = 'CLOSE CALL';
+        badgeClasses = 'bg-sky-500/20 text-sky-300 border border-sky-400/40';
+        barColor = 'bg-sky-400';
+        accuracyPct = 82;
+        state.streak += 1;
+      } else {
+        // Same state (including >= 250 km) -> NEARBY
+        basePoints = 40;
+        verdict = 'NEARBY';
+        badgeClasses = 'bg-amber-500/20 text-amber-300 border border-amber-400/40';
+        barColor = 'bg-amber-400';
+        accuracyPct = distKm <= 250 ? 65 : 50;
+        state.streak = 0;
+      }
+
+      const multiplier = getMultiplier();
+      let earned = Math.round(basePoints * multiplier);
+      if (state.hintUsed && earned > 0) {
+        earned = Math.max(0, earned - 35);
+      }
+
+      state.score += earned;
+      if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+
+      if (state.mode === 'sprint') {
+        state.sprintAnsweredCount += 1;
+        if (state.streak > state.sprintBestStreak) state.sprintBestStreak = state.streak;
+      }
+
+      // Mastery & Repair Puzzle tracking
+      if (!isDifferentState && (isStateOnlyQuestion || distKm <= 120)) {
+        if (!state.masteredIds.includes(q.id)) state.masteredIds.push(q.id);
+        state.repairQueue = state.repairQueue.filter((id) => id !== q.id);
+      } else if (!state.repairQueue.includes(q.id)) {
+        state.repairQueue.push(q.id);
+      }
+
+      saveProgress();
+      updateHud();
+
+      // Reveal result card UI
+      document.getElementById('result-idle').classList.add('hidden');
+      document.getElementById('result-revealed').classList.remove('hidden');
+
+      const badge = document.getElementById('verdict-badge');
+      badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wide ${badgeClasses}`;
+      badge.textContent =
+        verdict === 'MISS'
+          ? 'MISS • Wrong State'
+          : verdict === 'NEARBY'
+          ? 'NEARBY • Right State'
+          : verdict;
+
+      document.getElementById('target-place-name').textContent = `Answer: ${q.name}`;
+      document.getElementById('target-region-label').textContent = `${q.type} • ${q.topic}`;
+      document.getElementById('distance-readout').textContent = `${distKm} km`;
+      document.getElementById('points-earned').textContent = earned > 0 ? `+${earned} pts` : '+0 pts';
+
+      const bar = document.getElementById('accuracy-bar');
+      bar.className = `h-full rounded-full transition-all duration-500 ${barColor}`;
+      bar.style.width = `${accuracyPct}%`;
+
+      document.getElementById('explanation-text').textContent = q.explanation;
+      document.getElementById('map-instruction').textContent = `Target: ${q.name} (${distKm} km away)`;
+
+      // Show Quizly / Puzzle Rush Celebration Pop-Up
+      const popup = document.getElementById('verdict-popup');
+      const popupCard = document.getElementById('verdict-popup-card');
+      const popupEmoji = document.getElementById('popup-emoji');
+      const popupTitle = document.getElementById('popup-title');
+      const popupSubtitle = document.getElementById('popup-subtitle');
+      const popupPlace = document.getElementById('popup-place');
+      const popupRushWrap = document.getElementById('popup-rush-wrap');
+      const popupRushBar = document.getElementById('popup-rush-bar');
+      const popupRushLabel = document.getElementById('popup-rush-label');
+
+      let borderColor = 'border-rose-500/70';
+      let titleColor = 'text-rose-400';
+      let emoji = '❌';
+      if (!isDifferentState && (isStateOnlyQuestion || distKm <= 45)) {
+        borderColor = 'border-emerald-400/80';
+        titleColor = 'text-emerald-400';
+        emoji = '🎯';
+      } else if (!isDifferentState && distKm <= 120) {
+        borderColor = 'border-sky-400/80';
+        titleColor = 'text-sky-400';
+        emoji = '⚡';
+      } else if (!isDifferentState) {
+        borderColor = 'border-amber-400/80';
+        titleColor = 'text-amber-300';
+        emoji = '🔥';
+      }
+
+      popupCard.className = `popup-burst max-w-xs w-full rounded-2xl bg-slate-950/92 backdrop-blur-md border-2 ${borderColor} p-5 text-center shadow-2xl`;
+      popupEmoji.textContent = emoji;
+      popupTitle.className = `text-2xl font-black tracking-tight ${titleColor}`;
+      popupTitle.textContent =
+        verdict === 'MISS'
+          ? 'MISS (Wrong State)'
+          : verdict === 'NEARBY'
+          ? 'NEARBY (Right State)'
+          : verdict;
+      popupSubtitle.textContent = `${distKm} km away • ${earned > 0 ? `+${earned} pts` : '+0 pts'}`;
+      popupPlace.textContent = q.name;
+
+      // Replay pop-up burst animation
+      popupCard.classList.remove('popup-burst');
+      void popupCard.offsetWidth;
+      popupCard.classList.add('popup-burst');
+      popup.classList.remove('hidden');
+
+      clearTimeout(state.autoAdvanceTimer);
+      if (state.autoRush) {
+        popupRushWrap.classList.remove('hidden');
+        popupRushLabel.classList.remove('hidden');
+        popupRushBar.className = `h-full ${barColor} rush-countdown-bar`;
+        // Replay countdown bar animation
+        popupRushBar.classList.remove('rush-countdown-bar');
+        void popupRushBar.offsetWidth;
+        popupRushBar.classList.add('rush-countdown-bar');
+
+        state.autoAdvanceTimer = setTimeout(() => {
+          popup.classList.add('hidden');
+          // Give 1 second after removing the pop-up to see the actual location
+          state.autoAdvanceTimer = setTimeout(() => {
+            pickNextQuestion();
+          }, 1000);
+        }, 1650);
+      } else {
+        popupRushWrap.classList.add('hidden');
+        popupRushLabel.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Reveal a geographic hint for the current question (-35 pts penalty on score).
+     */
+    function handleHint() {
+      if (state.answeredCurrent || !state.currentQuestion || state.hintUsed) return;
+      state.hintUsed = true;
+      const hintBox = document.getElementById('hint-box');
+      hintBox.textContent = `Hint: ${state.currentQuestion.hint}`;
+      hintBox.classList.remove('hidden');
+      const hintBtn = document.getElementById('hint-btn');
+      hintBtn.disabled = true;
+      hintBtn.classList.add('opacity-40', 'cursor-not-allowed');
+    }
+
+    /**
+     * Switch between 'precision' (Exam Precision) and 'sprint' (90s Sprint) modes.
+     */
+    function setMode(mode) {
+      state.mode = mode;
+      const precBtn = document.getElementById('mode-precision-btn');
+      const sprintBtn = document.getElementById('mode-sprint-btn');
+      const timerPill = document.getElementById('timer-pill');
+      const statusText = document.getElementById('mode-status-text');
+
+      if (mode === 'sprint') {
+        precBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+        sprintBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-rose-500 text-white transition';
+        timerPill.classList.remove('hidden');
+        timerPill.classList.add('flex');
+        statusText.textContent = '90s Sprint Mode';
+        startSprintTimer();
+      } else {
+        clearInterval(state.sprintTimerId);
+        document.getElementById('sprint-end-overlay').classList.add('hidden');
+        precBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-amber-400 text-slate-950 transition';
+        sprintBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+        timerPill.classList.add('hidden');
+        timerPill.classList.remove('flex');
+        statusText.textContent = 'Exam Precision Mode';
+      }
+    }
+
+    /**
+     * Start or reset 90-second sprint timer.
+     */
+    function startSprintTimer() {
+      clearInterval(state.sprintTimerId);
+      state.sprintTimeLeft = 90;
+      state.sprintAnsweredCount = 0;
+      state.sprintBestStreak = 0;
+      document.getElementById('hud-timer').textContent = '90s';
+      document.getElementById('sprint-end-overlay').classList.add('hidden');
+
+      state.sprintTimerId = setInterval(() => {
+        state.sprintTimeLeft -= 1;
+        document.getElementById('hud-timer').textContent = `${state.sprintTimeLeft}s`;
+
+        if (state.sprintTimeLeft <= 0) {
+          clearInterval(state.sprintTimerId);
+          document.getElementById('sprint-final-score').textContent = state.score.toLocaleString();
+          document.getElementById('sprint-final-count').textContent = state.sprintAnsweredCount;
+          document.getElementById('sprint-final-streak').textContent = state.sprintBestStreak;
+          document.getElementById('sprint-end-overlay').classList.remove('hidden');
+        }
+      }, 1000);
+    }
+
+    /**
+     * Render Syllabus & Mastery Modal grouped by category.
+     */
+    function openSyllabusModal() {
+      const modal = document.getElementById('syllabus-modal');
+      const list = document.getElementById('syllabus-list');
+      list.innerHTML = '';
+
+      const groups = {};
+      MAP_ITEMS.forEach((item) => {
+        if (!groups[item.category]) groups[item.category] = [];
+        groups[item.category].push(item);
+      });
+
+      Object.entries(groups).forEach(([category, items]) => {
+        const masteredInCat = items.filter((i) => state.masteredIds.includes(i.id)).length;
+        const section = document.createElement('div');
+        section.className = 'space-y-2.5';
+        section.innerHTML = `
+          <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+            <h4 class="text-sm font-bold text-amber-300">${category}</h4>
+            <span class="font-mono text-xs text-slate-400">${masteredInCat}/${items.length} Mastered</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${items
+              .map((item) => {
+                const isMastered = state.masteredIds.includes(item.id);
+                const needsRepair = state.repairQueue.includes(item.id);
+                return `
+                  <button
+                    type="button"
+                    data-practice-id="${item.id}"
+                    class="practice-item-btn text-left p-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-800/90 border ${
+                      isMastered
+                        ? 'border-emerald-500/35'
+                        : needsRepair
+                        ? 'border-indigo-400/40'
+                        : 'border-slate-800'
+                    } transition flex items-center justify-between gap-2"
+                  >
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-slate-100 truncate">${item.name}</div>
+                      <div class="text-[11px] text-slate-400 truncate">${item.region}</div>
+                    </div>
+                    <span class="shrink-0 text-xs font-bold ${
+                      isMastered ? 'text-emerald-400' : needsRepair ? 'text-indigo-300' : 'text-slate-500'
+                    }">
+                      ${isMastered ? '✓' : needsRepair ? '🧩' : 'Practice →'}
+                    </span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        `;
+        list.appendChild(section);
+      });
+
+      list.querySelectorAll('.practice-item-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const itemId = btn.getAttribute('data-practice-id');
+          modal.classList.add('hidden');
+          if (state.mode === 'sprint') setMode('precision');
+          pickNextQuestion(itemId);
+          showToast('Targeted exam question loaded!');
+        });
+      });
+
+      modal.classList.remove('hidden');
+    }
+
+    /**
+     * Initialize all event listeners and start game loop.
+     */
+    function init() {
+      loadProgress();
+      updateHud();
+      renderChapterFilters();
+      pickNextQuestion();
+      loadIndiaMap();
+
+      const svg = document.getElementById('india-map');
+      svg.addEventListener('click', handleMapClick);
+
+      // Live coordinate readout on hover
+      svg.addEventListener('mousemove', (evt) => {
+        if (!mapLoaded) return;
+        const pt = svg.createSVGPoint();
+        pt.x = evt.clientX;
+        pt.y = evt.clientY;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return;
+        const coords = pt.matrixTransform(ctm.inverse());
+        const geo = svgToGeo(coords.x, coords.y);
+        const readout = document.getElementById('coord-readout');
+        if (readout) {
+          readout.textContent = `${geo.lat.toFixed(1)}°N, ${geo.lon.toFixed(1)}°E`;
+        }
+      });
+
+      document.getElementById('next-q-btn').addEventListener('click', () => pickNextQuestion());
+      document.getElementById('hint-btn').addEventListener('click', handleHint);
+
+      document.getElementById('mode-precision-btn').addEventListener('click', () => setMode('precision'));
+      document.getElementById('mode-sprint-btn').addEventListener('click', () => {
+        setMode('sprint');
+        pickNextQuestion();
+      });
+      document.getElementById('restart-sprint-btn').addEventListener('click', () => {
+        startSprintTimer();
+        pickNextQuestion();
+      });
+      document.getElementById('exit-sprint-btn').addEventListener('click', () => setMode('precision'));
+
+      document.getElementById('repair-mode-btn').addEventListener('click', () => {
+        if (state.repairQueue.length === 0) {
+          showToast('Your Repair Puzzle queue is empty! Miss a pinpoint to add locations here.');
+          return;
+        }
+        state.repairModeActive = !state.repairModeActive;
+        updateRepairButtonUI();
+        renderChapterFilters();
+        pickNextQuestion();
+        showToast(
+          state.repairModeActive
+            ? `🧩 Repair Puzzle active (${state.repairQueue.length} items to master)`
+            : 'Exited Repair Puzzle mode'
+        );
+      });
+
+      document.getElementById('toggle-grid-btn').addEventListener('click', (e) => {
+        state.showGrid = !state.showGrid;
+        const grid = document.getElementById('lat-long-grid');
+        grid.classList.toggle('hidden', !state.showGrid);
+        e.currentTarget.textContent = state.showGrid ? '# Grid: On' : '# Grid: Off';
+      });
+
+      document.getElementById('toggle-rush-btn').addEventListener('click', (e) => {
+        state.autoRush = !state.autoRush;
+        const btn = e.currentTarget;
+        if (state.autoRush) {
+          btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 hover:bg-emerald-500/30 transition flex items-center gap-1.5';
+          btn.innerHTML = '<span>⚡ Auto-Rush: On</span>';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center gap-1.5';
+          btn.innerHTML = '<span>⚡ Auto-Rush: Off</span>';
+        }
+      });
+
+      document.getElementById('open-syllabus-btn').addEventListener('click', openSyllabusModal);
+      document.getElementById('close-syllabus-btn').addEventListener('click', () => {
+        document.getElementById('syllabus-modal').classList.add('hidden');
+      });
+      document.getElementById('syllabus-modal').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) {
+          e.currentTarget.classList.add('hidden');
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
